@@ -2,7 +2,7 @@
 
 Live task progress above the DSH composer, plus a measured HTTP(S) download tool, wait-task timers, and task controls. Tested on DeepSeek Harness 0.3.0-rc.2 (Windows desktop profile).
 
-GitHub: <https://github.com/lengyi04/dsh-live-task-progress> · MIT License
+GitHub: <https://github.com/HuanYuOWQ/dsh-live-task-progress> · MIT License
 
 任务进度条：在 DSH 输入框上方以整行紧凑面板显示运行超过 10 秒的任务；内置 `download_file` 下载器提供真实字节进度、速度、ETA 和多连接并发下载，另有等待任务时间条、查看输出、停止和跳过等待。
 
@@ -33,7 +33,7 @@ GitHub: <https://github.com/lengyi04/dsh-live-task-progress> · MIT License
 
 当前只在 DSH 0.3.0-rc.2 的 Windows desktop profile 上验证。
 
-不想自己构建的话，直接到 [Releases](https://github.com/lengyi04/dsh-live-task-progress/releases) 下载最新的 `dsh-live-task-progress-0.1.8.tgz`，在 DSH 的插件页安装这个 tgz 即可。
+不想自己构建的话，直接到 [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) 下载最新的 `dsh-live-task-progress-0.1.8.tgz`，在 DSH 的插件页安装这个 tgz 即可。
 
 1. 在仓库根目录安装依赖并打包：
 

@@ -3,14 +3,14 @@
   "version": "0.1.8",
   "description": "Live progress, estimates, output viewing, stop and skip-wait for long-running DSH tasks, with a progress-aware download_file tool.",
   "license": "MIT",
-  "author": "lengyi04 (https://github.com/lengyi04)",
-  "homepage": "https://github.com/lengyi04/dsh-live-task-progress#readme",
+  "author": "HuanYuOWQ (https://github.com/HuanYuOWQ)",
+  "homepage": "https://github.com/HuanYuOWQ/dsh-live-task-progress#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lengyi04/dsh-live-task-progress.git"
+    "url": "git+https://github.com/HuanYuOWQ/dsh-live-task-progress.git"
   },
   "bugs": {
-    "url": "https://github.com/lengyi04/dsh-live-task-progress/issues"
+    "url": "https://github.com/HuanYuOWQ/dsh-live-task-progress/issues"
   },
   "keywords": [
     "deepseek-harness",
