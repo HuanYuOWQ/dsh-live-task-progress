@@ -1,0 +1,192 @@
+import vm from 'node:vm'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import path from 'node:path'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const clientPath = path.join(here, '..', 'lib', 'client.js')
+const source = readFileSync(clientPath, 'utf8')
+
+let registration
+vm.runInNewContext(source, {
+  window: {
+    __ModuleLoader__: {
+      load(value) {
+        registration = value
+      },
+    },
+  },
+})
+
+const results = []
+function check(name, condition, detail = '') {
+  results.push({ name, ok: Boolean(condition) })
+  console.log(`${condition ? 'PASS' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`)
+}
+
+check('module registers under the package id', registration?.id === 'dsh-live-task-progress')
+const ReactStub = {
+  createElement: () => null,
+  useEffect: () => {},
+  useMemo: () => {},
+  useState: () => {},
+}
+const mod = registration.factory((name) => {
+  if (name === 'react') return ReactStub
+  throw new Error(`unexpected module request: ${name}`)
+})
+const internals = mod.__test
+check('module exposes inject list', Array.isArray(mod.inject) && ['slots', 'jobs', 'sessions', 'locale'].every(name => mod.inject.includes(name)))
+check('zh and en dictionaries have identical keys', JSON.stringify(Object.keys(internals.zh)) === JSON.stringify(Object.keys(internals.en)))
+
+const estimateCases = [
+  ['Install deps (预计约 2 分钟)', 120],
+  ['Build (ETA ~90s)', 90],
+  ['等待（预计 1-3 分钟）', 180],
+  ['等待（预计 1 分 30 秒）', 90],
+  ['预计约 1.5 分钟', 90],
+  ['Fast (预计 5 秒)', 5],
+  ['Build something (2 minutes)', undefined],
+]
+for (const [text, expected] of estimateCases) {
+  const actual = internals.parseEstimateSeconds(text)
+  check(`estimate parses ${JSON.stringify(text)}`, actual === expected, String(actual))
+}
+const waitCases = [
+  ['wait 5000ms', 5],
+  ['wait 15 s', 15],
+  ['wait 3 minutes', 180],
+  ['等待 30 秒', 30],
+  ['等待 750 毫秒', 0.75],
+  ['等待 2 分钟', 120],
+  ['Start-Sleep -Milliseconds 2500', 2.5],
+  ['Start-Sleep -Seconds 5', 5],
+  ['Start-Sleep 5', 5],
+  ['build 5s', undefined],
+  ['wait 5s then run tests', undefined],
+]
+for (const [text, expected] of waitCases) {
+  const actual = internals.parseWaitSeconds(text)
+  check(`wait parses ${JSON.stringify(text)}`, actual === expected, String(actual))
+}
+
+const p1 = internals.parseDownloadProgress('42% · 12.8/20.7 MB · 8.4 MB/s · ETA 0:06 · 8 conn')
+check('download line percent', p1.percent === 42)
+check('download line has no estimate when measured', p1.estimateTotal === undefined)
+const p2 = internals.parseDownloadProgress('Connecting… · est. total 2:00')
+check('download line estimate', p2.estimateTotal === 120 && p2.percent === undefined && p2.connecting === true)
+const p3 = internals.parseDownloadProgress('42% · 12.8/20.7 MB · 0 B/s · 8 conn · no data 12s')
+check('download line stall', p3.stalled === 12 && p3.percent === 42)
+check('formatClock', internals.formatClock(3661) === '1:01:01' && internals.formatClock(75) === '1:15')
+
+const t = (key, params = {}) => (internals.zh[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? ''))
+check('duration label', internals.formatDurationLabel(120, t) === '2 分钟' && internals.formatDurationLabel(90, t) === '1 分 30 秒')
+
+function argsOf(record) {
+  return {
+    text(key) {
+      return typeof record[key] === 'string' ? record[key] : undefined
+    },
+    value(key) {
+      return typeof record[key] === 'string' ? undefined : record[key]
+    },
+  }
+}
+
+const now = Date.now()
+const shellJob = { id: 'pwsh-1', kind: 'pwsh', label: 'npm install', status: 'running', startedAt: now - 20000 }
+const waitCall = { name: 'job_output', phase: 'start', args: argsOf({ job_id: 'pwsh-1', wait: true }) }
+const lookup1 = internals.buildLookup(
+  [shellJob],
+  [{ name: 'pwsh', phase: 'start', args: argsOf({ command: 'npm install', description: 'Install deps (预计约 2 分钟)' }) }, waitCall],
+  [],
+)
+const entry1 = lookup1.get('pwsh-1')
+check('lookup: running shell description+estimate', entry1.description === 'Install deps (预计约 2 分钟)' && entry1.estimate === 120)
+check('lookup: job_output wait marker', entry1.waiting === true)
+
+const backgroundJob = { id: 'pwsh-2', kind: 'pwsh', label: 'npm test', status: 'running', startedAt: now - 20000 }
+const lookup2 = internals.buildLookup(
+  [backgroundJob],
+  [],
+  [{
+    kind: 'tool-result',
+    name: 'pwsh',
+    content: [{ type: 'text', text: 'started background job pwsh-2' }],
+    args: argsOf({ command: 'npm test', description: 'Run tests (预计 45 秒)' }),
+  }],
+)
+check('lookup: background result estimate', lookup2.get('pwsh-2').description === 'Run tests (预计 45 秒)' && lookup2.get('pwsh-2').estimate === 45)
+
+const downloadJob = { id: 'download-1', kind: 'download', label: 'model.bin', status: 'running', startedAt: now - 20000, progress: '42% · 12.8/20.7 MB · 8.4 MB/s · ETA 0:06 · 8 conn' }
+const downloadView = internals.buildView(downloadJob, undefined, now, t)
+check('view: measured download', downloadView.variant === 'measured' && Math.abs(downloadView.fill - 0.42) < 0.0001 && downloadView.title === '下载 model.bin')
+const shellView = internals.buildView({ ...shellJob, startedAt: now - 48000 }, entry1, now, t)
+check('view: estimated shell', shellView.variant === 'estimated' && shellView.estimated === true && shellView.detail === '预计约 2 分钟 · 已用 0:48')
+check('view: waiting shell exposes skip wait', shellView.canSkip === true)
+const overrunView = internals.buildView({ ...shellJob, startedAt: now - 150000 }, entry1, now, t)
+check('view: overrun warning', overrunView.tone === 'warn' && overrunView.fill === 0.95 && overrunView.detail === '已用 2:30 · 已超预计 0:30', overrunView.detail)
+const connectingJob = { id: 'download-2', kind: 'download', label: 'slow.bin', status: 'running', startedAt: now - 48000, progress: 'Connecting… · est. total 2:00' }
+const connectingView = internals.buildView(connectingJob, undefined, now, t)
+check('view: estimated download while connecting', connectingView.variant === 'estimated' && connectingView.estimated === true && Math.abs(connectingView.fill - 0.4) < 0.0001)
+const stalledJob = { ...downloadJob, progress: '42% · 12.8/20.7 MB · 0 B/s · 8 conn · no data 12s' }
+const stalledView = internals.buildView(stalledJob, undefined, now, t)
+check('view: stall warns without hiding measured value', stalledView.tone === 'warn' && stalledView.variant === 'measured' && Math.abs(stalledView.fill - 0.42) < 0.0001)
+const waitingDownloadView = internals.buildView(downloadJob, { description: undefined, estimate: undefined, waiting: true }, now, t)
+check('view: waiting download never exposes skip wait', waitingDownloadView.canSkip === false)
+const waitJob = { id: 'wait-1', kind: 'wait', label: 'wait 20000ms', status: 'running', startedAt: now - 11000 }
+const waitView = internals.buildView(waitJob, undefined, now, t)
+check('view: a wait background job gets a timed estimate', waitView.variant === 'estimated' && waitView.estimated === true && waitView.title === 'wait 20000ms' && waitView.detail === '预计约 20 秒 · 已用 0:11', waitView.detail)
+const sleepJob = { id: 'pwsh-sleep', kind: 'pwsh', label: 'Start-Sleep -Milliseconds 30000', status: 'running', startedAt: now - 12000 }
+const sleepView = internals.buildView(sleepJob, { description: undefined, estimate: undefined, waiting: false }, now, t)
+check('view: a shell sleep label gets a timed estimate', sleepView.variant === 'estimated' && sleepView.estimated === true && sleepView.detail === '预计约 30 秒 · 已用 0:12', sleepView.detail)
+const waitShellJob = { id: 'pwsh-wait', kind: 'pwsh', label: 'Start-Sleep -Milliseconds 180000', status: 'running', startedAt: now - 10000 }
+const waitLookup = internals.buildLookup(
+  [waitShellJob],
+  [{ name: 'pwsh', phase: 'start', args: argsOf({ command: 'Start-Sleep -Milliseconds 180000', description: 'wait 180000ms' }) }],
+  [],
+)
+check('lookup: a wait description becomes an estimate', waitLookup.get('pwsh-wait').estimate === 180)
+
+const effects = []
+const locales = []
+const slots = []
+const appearRef = { get: () => 2500, getSnapshot: () => 2500, subscribe: () => () => {} }
+const ctx = {
+  effect(fn, label) {
+    effects.push(label)
+    return fn()
+  },
+  locale: {
+    register(namespace, dicts) {
+      locales.push({ namespace, dicts })
+      return () => {}
+    },
+  },
+  slots: {
+    inject(slot, callback) {
+      return callback()
+    },
+    register(options, component) {
+      slots.push({ options, component })
+      return () => {}
+    },
+  },
+  jobs: {
+    state: { getSnapshot: () => ({ rows: {}, observed: {} }), subscribe: () => () => {} },
+    watchRows: () => () => {},
+    observe: () => () => {},
+    kill: async () => ({ ok: true, value: { outcome: 'requested' } }),
+  },
+  sessions: { using: async () => ({ ok: true, value: { accepted: true } }) },
+}
+mod.apply(ctx, { appearAfterMs: appearRef })
+check('apply registers the locale namespace', locales.length === 1 && locales[0].namespace === 'taskProgress' && locales[0].dicts.zh && locales[0].dicts.en)
+check('apply registers the input dock entry', slots.length === 1 && slots[0].options.name === 'conversation.input.dock' && slots[0].options.id === 'task-progress' && slots[0].options.order === -10)
+const injected = slots[0].options.inject()
+check('injected appearAfterMs source is the synced config field', injected.hooks.appearAfterMs === appearRef)
+check('injected functions exist', ['watchRows', 'observe', 'kill', 'steer'].every(name => typeof injected[name] === 'function'))
+
+const failed = results.filter(result => !result.ok)
+console.log(`\n${results.length - failed.length}/${results.length} checks passed`)
+process.exitCode = failed.length === 0 ? 0 : 1

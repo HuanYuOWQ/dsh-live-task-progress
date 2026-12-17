@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Task progress",
+    "description": "Shows a full-width task panel above the composer for jobs running longer than 10 seconds (configurable). Files downloaded through the included download_file tool show measured size, speed, remaining time and connection count, using parallel Range requests when the server supports them. Other long tasks show the agent's estimated duration when present, elapsed time otherwise, with live output, stop, and skip-wait controls. It never invents a percentage."
+  }
+}
