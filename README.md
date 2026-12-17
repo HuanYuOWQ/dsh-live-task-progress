@@ -1,5 +1,7 @@
 # dsh-live-task-progress
 
+简体中文 | [English](README.en.md)
+
 Live task progress above the DSH composer, plus a measured HTTP(S) download tool, wait-task timers, and task controls. Tested on DeepSeek Harness 0.3.0-rc.2 (Windows desktop profile).
 
 GitHub: <https://github.com/HuanYuOWQ/dsh-live-task-progress> · MIT License
