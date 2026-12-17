@@ -33,6 +33,8 @@ GitHub: <https://github.com/lengyi04/dsh-live-task-progress> · MIT License
 
 当前只在 DSH 0.3.0-rc.2 的 Windows desktop profile 上验证。
 
+不想自己构建的话，直接到 [Releases](https://github.com/lengyi04/dsh-live-task-progress/releases) 下载最新的 `dsh-live-task-progress-0.1.8.tgz`，在 DSH 的插件页安装这个 tgz 即可。
+
 1. 在仓库根目录安装依赖并打包：
 
    ```sh
