@@ -42,6 +42,7 @@
     "locale/*.json",
     "icon.svg",
     "docs/images/*",
+    "screenshots.json",
     "README.md",
     "README.en.md",
     "LICENSE"
