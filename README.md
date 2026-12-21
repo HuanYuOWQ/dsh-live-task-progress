@@ -2,13 +2,13 @@
 
 简体中文 | [English](README.en.md)
 
-Live task progress above the DSH composer, plus a measured HTTP(S) download tool, wait-task timers, and task controls. Tested on DeepSeek Harness 0.3.0-rc.2 (Windows desktop profile).
+Live task progress above the DSH composer, plus a measured HTTP(S) download tool, wait-task timers, and task controls. Tested on DeepSeek Harness 0.3.0-rc.4 (Windows desktop profile).
 
 GitHub: <https://github.com/HuanYuOWQ/dsh-live-task-progress> · MIT License
 
 任务进度条：在 DSH 输入框上方以整行紧凑面板显示运行超过 10 秒的任务；内置 `download_file` 下载器提供真实字节进度、速度、ETA 和多连接并发下载，另有等待任务时间条、查看输出、停止和跳过等待。
 
-> 状态：早期版本（0.1.9）。已在 DSH 0.3.0-rc.2 / Windows 桌面 profile 实测；其他 DSH 版本与平台尚未验证。
+> 状态：早期版本（0.2.0）。已在 DSH 0.3.0-rc.4 / Windows 桌面 profile 实测；其他 DSH 版本与平台尚未验证。
 
 ![下载任务进度条](docs/images/download-progress.png)
 ![等待任务进度条](docs/images/wait-progress.png)
@@ -23,7 +23,7 @@ GitHub: <https://github.com/HuanYuOWQ/dsh-live-task-progress> · MIT License
   - 服务器支持 `Range` 时按连接数分段并行下载；默认 32 个连接，最多 256 个。小文件（< 4 MiB）、未知大小、压缩传输或不支持 `Range` 的服务器自动使用 1 个连接。
   - 大文件慢速链路可以通过工具参数 `connections` 临时拉到 256；服务器报错、429 或限流时降低连接数再试（每段失败会重试 3 次）。
   - 每段失败重试 3 次；首次连接有超时；数据停住超过 `stallAfterMs` 时进度行显示 `no data Ns`，但不会擅自中止，由用户决定是否停止。
-  - 下载完成后才生成目标文件。默认独占创建 `.part`，再通过硬链接创建目标并移除临时文件名。若目标已存在或文件系统不支持硬链接，任务失败并保留已下载的 `.part`。只有 `overwrite: true` 才允许替换已有文件，此时通过改名发布。V1 不支持跨任务断点续传。
+  - 默认独占创建 `.part`。完成后优先使用硬链接创建目标，文件系统不支持硬链接时改为独占复制。复制过程可能看到尚未写完的目标，请等待任务完成。只有 `overwrite: true` 才允许替换已有文件。
 - 估算约定：`pwsh` / `bash` 命令如果可能超过 10 秒，可在命令的 `description` 里附带预计时间，例如 `安装依赖（预计约 2 分钟）` 或 `Build project (ETA ~90s)`。插件读取该时间绘制估算条；没有估算就只显示已用时间和不确定进度。为避免模型漏写导致永远只有已用时间，Host 端有一道 guard：`timeoutMs` 超过 `appearAfterMs`（默认 10 秒）或设了 `run_in_background: true` 的 `pwsh` / `bash` 调用，如果 `description` 里没有可解析的预计时间（也不是纯等待描述），会在执行前被拒绝并提示模型补上 `（预计约 N 秒）` 后重试；短于门槛且非后台的命令不拦。
 - 下载任务的进度条始终用实测值；估算只用于没有实测数据的任务，并明确标记“估算”。
 - 操作：
@@ -31,11 +31,25 @@ GitHub: <https://github.com/HuanYuOWQ/dsh-live-task-progress> · MIT License
   - **停止**：两次确认后停止任务；正在前台等待的 `pwsh` 调用会被终止。
   - **跳过等待**仅在代理正用 `job_output(..., wait: true)` 等待 `pwsh` 或 `bash` 任务时出现。它发送一条用户立场消息（steer），结束等待但不中止任务。前台命令和 `download_file` 下载任务不显示该按钮。提示词会建议在可用时通过 `run_in_background` 启动长命令。
 
+## 暂停、断点续传与校验
+
+- 在下载任务上点击“暂停”或“继续”。同一会话也可用 `/tp-download pause <job-id>` 和 `/tp-download resume <job-id>`。可恢复的分段暂停时会断开请求，继续时从各自的写入位置重新请求。普通流暂停读取时，网络仍可能缓冲少量数据，服务器也可能超时。
+- 已知大小、带强 ETag 或提供了预期 SHA-256 的文件会自动记录 `.part.resume.json`。下载过程中每 5 秒更新，停止或失败时再保存一次。保留它和 `.part`，然后用相同的 URL、路径和可选校验值重新调用 `download_file`，加上 `resume: true`。没有局部文件时会新建下载。续传要求服务器支持 Range，不能同时指定 `overwrite: true`。
+- 续传前会核对本地每段的已写入字节和服务端版本。检查点只保存 URL 的摘要。旧版遗留的单独 `.part`、过期签名导致的 URL 变化或版本不匹配都会拒绝续传。不要用预分配文件的大小判断进度。
+- 传入可选的 `sha256`，值为可信来源提供的 64 位十六进制摘要。文件发布前会从磁盘重新计算校验值。校验失败会保留临时文件，原目标不变。请核对来源和摘要后重新下载。
+- “查看”面板默认跟随新输出。向上滚动会暂停跟随，重新勾选即可回到底部。点击“复制输出”复制当前面板保留的文本，已经被 DSH 丢弃的内容无法恢复。
+
+例如，先下载文件，停止后用同样的参数继续。
+
+```json
+{"url":"https://example.org/model.bin","path":"model.bin","connections":4,"resume":true}
+```
+
 ## 安装
 
-当前只在 DSH 0.3.0-rc.2 的 Windows desktop profile 上验证。
+当前只在 DSH 0.3.0-rc.4 的 Windows desktop profile 上验证。
 
-不想自己构建的话，直接到 [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) 下载最新的 `dsh-live-task-progress-0.1.9.tgz`，在 DSH 的插件页安装这个 tgz 即可。
+不想自己构建的话，直接到 [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) 下载最新的 `dsh-live-task-progress-0.2.0.tgz`，在 DSH 的插件页安装这个 tgz 即可。
 
 1. 在仓库根目录安装依赖并打包：
 
@@ -97,6 +111,7 @@ pnpm test
 
 ```text
 lib/host.js            download_file 工具、DSH 任务注册、提示词约定
+lib/transfer.js        断点检查、完整性验证与暂停控制
 lib/downloader.js      流式下载、Range 分段、速度/ETA、重试、取消
 lib/proxy.js           显式/环境/Windows 系统代理选择
 lib/client.js          输入框上方任务面板（Host 工具 UI 与 wait/估算解析）

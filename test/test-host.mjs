@@ -166,8 +166,9 @@ const args = { url: 'http://127.0.0.1/model?token=secret', path: 'weights.bin' }
 const exec = { signal: new AbortController().signal, agent: { id: 'session-1' }, callId: 'call-1', rootCallId: 'root-1' }
 const jobs = []
 const log = []
+let report
 ctx.jobs.start = spec => {
-  const hooks = spec.run({ append: line => log.push(line), updateProgress() {} })
+  const hooks = spec.run({ id: String(jobs.length + 1), append: line => log.push(line), updateProgress(line) { report?.(line) } })
   jobs.push({ spec, ...hooks })
   return jobs.length
 }
@@ -204,6 +205,23 @@ try {
   await download.execute({ ...args, path: 'cancel.bin' }, exec)
   jobs[4].cancel('stop')
   check('job cancellation settles as killed', (await jobs[4].done).status === 'killed')
+  let command
+  ctx.commands = { register(def) { command = def } }
+  mod.apply(ctx, { connections: 1, useSystemProxy: false })
+  const current = tools.at(-1)
+  const invalid = await current.execute({ ...args, sha256: 'bad' }, exec).catch(error => error)
+  check('invalid digest rejected before starting a job', invalid.code === 'INVALID_ARGS' && jobs.length === 5)
+  let finish
+  globalThis.fetch = async () => new Response(new ReadableStream({ start(stream) { finish = () => stream.close() } }))
+  const progress = new Promise(resolve => { report = line => { if (line.includes('1 conn')) resolve() } })
+  const started = await current.execute({ ...args, path: 'command.bin' }, exec)
+  await progress
+  const invoke = (action, agent = exec.agent) => command.handler({ agent, rawInput: action + ' ' + started.jobId })
+  check('other sessions cannot pause downloads', invoke('pause', { id: 'other' }).kind === 'error')
+  check('owner can pause and resume', invoke('pause').kind === 'success' && invoke('resume').kind === 'success')
+  finish()
+  await jobs[5].done
+  check('completed job control removed', invoke('pause').kind === 'error')
 } finally {
   globalThis.fetch = originalFetch
 }

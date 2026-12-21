@@ -142,6 +142,9 @@ check('lookup: partial id does not match', internals.buildLookup([{ ...backgroun
 
 const downloadJob = { id: 'download-1', kind: 'download', label: 'model.bin', status: 'running', startedAt: now - 20000, progress: '42% · 12.8/20.7 MB · 8.4 MB/s · ETA 0:06 · 8 conn' }
 const downloadView = internals.buildView(downloadJob, undefined, now, t)
+const pausedView = internals.buildView({ ...downloadJob, progress: 'Paused · 42% · 42 MB/100 MB · 0 B/s · 2 conn · no data 30s' }, undefined, now, t)
+check('paused downloads show measured bytes without a stale stall warning', pausedView.tone === 'normal'
+  && pausedView.fill === 0.42 && pausedView.detail === '已暂停 · 42% · 42 MB/100 MB')
 check('view: measured download', downloadView.variant === 'measured' && Math.abs(downloadView.fill - 0.42) < 0.0001 && downloadView.title === '下载 model.bin')
 const shellView = internals.buildView({ ...shellJob, startedAt: now - 48000 }, entry1, now, t)
 check('view: estimated shell', shellView.variant === 'estimated' && shellView.estimated === true && shellView.detail === '预计约 2 分钟 · 已用 0:48 · 剩余 1:12', shellView.detail)
@@ -209,6 +212,12 @@ mod.apply(ctx, { appearAfterMs: appearRef })
 check('apply registers the locale namespace', locales.length === 1 && locales[0].namespace === 'taskProgress' && locales[0].dicts.zh && locales[0].dicts.en)
 check('apply registers the input dock entry', slots.length === 1 && slots[0].options.name === 'conversation.input.dock' && slots[0].options.id === 'task-progress' && slots[0].options.order === -10)
 const injected = slots[0].options.inject()
+let sent
+ctx.sessions.using = async (sessionId, _source, run) => run({ binding: { session: {
+  async command(line) { sent = { sessionId, line }; return { ok: true, value: { matched: true } } },
+} } })
+await injected.controlDownload('session-1', 'download-1', 'pause')
+check('pause goes through the owning session command', sent.sessionId === 'session-1' && sent.line === '/tp-download pause download-1')
 check('injected appearAfterMs source is the synced config field', injected.hooks.appearAfterMs === appearRef)
 check('injected functions exist', ['watchRows', 'observe', 'kill', 'steer'].every(name => typeof injected[name] === 'function'))
 

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const files = [
   'test-downloader.mjs',
+  'test-transfer.mjs',
   'test-client.mjs',
   'test-proxy.mjs',
   'test-proxy-runtime.mjs',

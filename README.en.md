@@ -2,13 +2,13 @@
 
 English | [简体中文](README.md)
 
-Live task progress above the DSH composer, plus a measured HTTP(S) download tool, wait-task timers, and task controls. Tested on DeepSeek Harness 0.3.0-rc.2 (Windows desktop profile).
+Live task progress above the DSH composer, plus a measured HTTP(S) download tool, wait-task timers, and task controls. Tested on DeepSeek Harness 0.3.0-rc.4 (Windows desktop profile).
 
 GitHub: <https://github.com/HuanYuOWQ/dsh-live-task-progress> · MIT License
 
 Task progress bar: a compact full-width panel above the DSH composer shows tasks that have been running for more than 10 seconds. The built-in `download_file` downloader reports real byte progress, speed, ETA and multi-connection downloads; wait tasks get timed bars; tasks also offer live output, stop, and skip-wait controls.
 
-> Status: early version (0.1.9). Verified on DSH 0.3.0-rc.2 with a Windows desktop profile; other DSH versions and platforms are untested.
+> Status: early version (0.2.0). Verified on DSH 0.3.0-rc.4 with a Windows desktop profile; other DSH versions and platforms are untested.
 
 ![Download task progress bar](docs/images/download-progress.png)
 ![Wait task progress bar](docs/images/wait-progress.png)
@@ -23,7 +23,7 @@ Task progress bar: a compact full-width panel above the DSH composer shows tasks
   - When the server supports `Range`, it downloads segments in parallel: 32 connections by default, up to 256. Small files (< 4 MiB), unknown sizes, compressed transfers and servers without `Range` automatically use one connection.
   - On a slow link you can raise `connections` to 256 through the tool argument; on errors, 429 or throttling, decrease the count and retry (up to 3 retries per segment).
   - Up to 3 retries per segment; the initial connection has a timeout; when data stalls for longer than `stallAfterMs`, the progress line shows `no data Ns` but the download is not aborted automatically — you decide whether to stop.
-  - By default, the downloader creates `.part` exclusively. When the download finishes, it creates a hard link at the destination and removes the temporary name. An existing destination or a filesystem without hard-link support causes the job to fail and leave the downloaded `.part` in place. Only `overwrite: true` allows replacement and publishes by rename. V1 does not support resuming across jobs.
+  - The downloader creates `.part` exclusively. It publishes via a hard link when possible and falls back to exclusive copying on filesystems without hard links. A copy may be visible while incomplete. Wait for the job to finish. Only `overwrite: true` permits replacement.
 - Estimate convention: a `pwsh` / `bash` command that may take more than 10 seconds can include an approximate duration in its `description`, for example `安装依赖（预计约 2 分钟）` or `Build project (ETA ~90s)`. The plugin reads that time and draws an estimated bar; without an estimate it shows only elapsed time and an indeterminate bar. So the model cannot silently skip the estimate forever, a Host-side guard rejects a `pwsh` / `bash` call before execution when its `timeoutMs` exceeds `appearAfterMs` (10 seconds by default) or `run_in_background: true` is set and its `description` has no parseable estimate (and is not a pure wait description). The rejection asks the model to add `（预计约 N 秒）` and retry. Short, non-background calls below the threshold are not blocked.
 - Download bars always use measured values; estimates are used only for tasks without measured data and are labeled "estimated".
 - Controls:
@@ -31,11 +31,25 @@ Task progress bar: a compact full-width panel above the DSH composer shows tasks
   - **Stop**: stops the task after a second confirmation; a foreground `pwsh` call waiting on it is terminated as well.
   - **Skip wait** appears only while the agent is waiting for a `pwsh` or `bash` job with `job_output(..., wait: true)`. It sends a user-side steer message that ends the wait without aborting the job. Foreground commands and `download_file` jobs hide this button. The prompt suggests `run_in_background` for long commands when available.
 
+## Pause, resume and verification
+
+- Use **Pause** and **Resume** on the download row or enter `/tp-download pause <job-id>` and `/tp-download resume <job-id>` in the owning session. Resumable range requests disconnect on pause. Ordinary streams stop reading and may buffer data or time out.
+- For a known length with a strong ETag or a supplied SHA-256, the downloader saves a `.part.resume.json` checkpoint every five seconds and on cancellation or failure. Keep it alongside `.part`. Call `download_file` again with the same URL, path and optional digest plus `resume: true`. A missing partial starts a new download. Resuming requires Range support and cannot be combined with `overwrite: true`.
+- The checkpoint stores a URL digest. Resume validates each local prefix and the remote version. An old partial without a checkpoint, a changed URL or a changed version prevents recovery. Preallocated file size does not indicate progress.
+- Set `sha256` to a trusted 64-digit hexadecimal SHA-256 digest to verify the complete file on disk before publication. On mismatch the partial is retained and the destination remains unchanged. Check the source and digest before restarting.
+- Live output follows new text. Scroll up to pause, then check **Follow output** to return to the bottom. **Copy output** copies the retained text. DSH may already have discarded earlier output.
+
+Use the same arguments to start a download and continue it after stopping.
+
+```json
+{"url":"https://example.org/model.bin","path":"model.bin","connections":4,"resume":true}
+```
+
 ## Installation
 
-Currently verified only on DSH 0.3.0-rc.2 with a Windows desktop profile.
+Currently verified only on DSH 0.3.0-rc.4 with a Windows desktop profile.
 
-If you would rather not build it yourself, download the latest `dsh-live-task-progress-0.1.9.tgz` from [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) and install that tgz from the DSH Plugins page.
+If you would rather not build it yourself, download the latest `dsh-live-task-progress-0.2.0.tgz` from [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) and install that tgz from the DSH Plugins page.
 
 1. From the repository root, install dependencies and pack:
 
@@ -97,6 +111,7 @@ Development notes:
 
 ```text
 lib/host.js           download_file tool, DSH job registration, prompt convention
+lib/transfer.js       checkpoints, checksum verification and pause controls
 lib/downloader.js     streaming download, Range segments, speed/ETA, retries, cancellation
 lib/proxy.js          explicit / environment / Windows system proxy selection
 lib/client.js         task panel above the composer (host-tool UI and wait/estimate parsing)
