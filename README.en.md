@@ -8,7 +8,7 @@ GitHub: <https://github.com/HuanYuOWQ/dsh-live-task-progress> · MIT License
 
 Task progress bar: a compact full-width panel above the DSH composer shows tasks that have been running for more than 10 seconds. The built-in `download_file` downloader reports real byte progress, speed, ETA and multi-connection downloads; wait tasks get timed bars; tasks also offer live output, stop, and skip-wait controls.
 
-> Status: early version (0.1.8). Verified on DSH 0.3.0-rc.2 with a Windows desktop profile; other DSH versions and platforms are untested.
+> Status: early version (0.1.9). Verified on DSH 0.3.0-rc.2 with a Windows desktop profile; other DSH versions and platforms are untested.
 
 ![Download task progress bar](docs/images/download-progress.png)
 ![Wait task progress bar](docs/images/wait-progress.png)
@@ -35,7 +35,7 @@ Task progress bar: a compact full-width panel above the DSH composer shows tasks
 
 Currently verified only on DSH 0.3.0-rc.2 with a Windows desktop profile.
 
-If you would rather not build it yourself, download the latest `dsh-live-task-progress-0.1.8.tgz` from [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) and install that tgz from the DSH Plugins page.
+If you would rather not build it yourself, download the latest `dsh-live-task-progress-0.1.9.tgz` from [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) and install that tgz from the DSH Plugins page.
 
 1. From the repository root, install dependencies and pack:
 
@@ -60,6 +60,7 @@ Override `config` on this plugin's row in the profile:
 | `stallAfterMs` | 15000 | Append `no data Ns` to the progress line after this long without new data; does not abort automatically. |
 | `proxy` | empty | Optional explicit HTTP(S) proxy, e.g. `http://127.0.0.1:7890`. Takes priority over environment variables and the system proxy. |
 | `useSystemProxy` | true | With no explicit or environment proxy, read the Windows system proxy (HTTP/HTTPS only; SOCKS/PAC are not supported). |
+| `requireEstimate` | true | Whether the Host guard enforces an estimate in long command descriptions; set to false to keep only the prompt convention without blocking. |
 
 Environment-variable proxies are installed globally by the DSH launcher and reused by the download tool. The plugin only adds explicit configuration and the Windows system proxy. Explicit/system proxies use the plugin's `undici` (`ProxyAgent` plus its matching fetch) to establish a tunnel; loopback hostnames always connect directly. Progress text and model output never print proxy credentials.
 

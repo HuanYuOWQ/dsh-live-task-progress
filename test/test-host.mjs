@@ -111,6 +111,37 @@ try {
 }
 check('rejects non-HTTP(S) URLs', rejected instanceof Error && /invalid arguments: invalid url/.test(rejected.message), rejected?.message)
 
+const guardsOff = []
+const sectionsOff = []
+const ctxOff = {
+  effect(fn) {
+    return fn()
+  },
+  tools: {
+    register() {
+      return () => {}
+    },
+    guard(value) {
+      guardsOff.push(value)
+      return () => {}
+    },
+  },
+  systemPrompt: {
+    getSectionOrder() {
+      return 0
+    },
+    section(section) {
+      sectionsOff.push(section)
+      return () => {}
+    },
+  },
+  jobs: {},
+  workingDirectory: {},
+}
+mod.apply(ctxOff, { appearAfterMs: 10000, requireEstimate: false })
+check('requireEstimate: false disables the guard', guardsOff.length === 0)
+check('requireEstimate: false drops the enforcement sentence from the prompt', sectionsOff.length === 1 && !sectionsOff[0].text.includes('This is enforced'))
+
 const failed = results.filter(value => !value)
 console.log(`\n${results.length - failed.length}/${results.length} checks passed`)
 process.exitCode = failed.length === 0 ? 0 : 1

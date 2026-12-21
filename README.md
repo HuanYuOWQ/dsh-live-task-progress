@@ -8,7 +8,7 @@ GitHub: <https://github.com/HuanYuOWQ/dsh-live-task-progress> · MIT License
 
 任务进度条：在 DSH 输入框上方以整行紧凑面板显示运行超过 10 秒的任务；内置 `download_file` 下载器提供真实字节进度、速度、ETA 和多连接并发下载，另有等待任务时间条、查看输出、停止和跳过等待。
 
-> 状态：早期版本（0.1.8）。已在 DSH 0.3.0-rc.2 / Windows 桌面 profile 实测；其他 DSH 版本与平台尚未验证。
+> 状态：早期版本（0.1.9）。已在 DSH 0.3.0-rc.2 / Windows 桌面 profile 实测；其他 DSH 版本与平台尚未验证。
 
 ![下载任务进度条](docs/images/download-progress.png)
 ![等待任务进度条](docs/images/wait-progress.png)
@@ -35,7 +35,7 @@ GitHub: <https://github.com/HuanYuOWQ/dsh-live-task-progress> · MIT License
 
 当前只在 DSH 0.3.0-rc.2 的 Windows desktop profile 上验证。
 
-不想自己构建的话，直接到 [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) 下载最新的 `dsh-live-task-progress-0.1.8.tgz`，在 DSH 的插件页安装这个 tgz 即可。
+不想自己构建的话，直接到 [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) 下载最新的 `dsh-live-task-progress-0.1.9.tgz`，在 DSH 的插件页安装这个 tgz 即可。
 
 1. 在仓库根目录安装依赖并打包：
 
@@ -60,6 +60,7 @@ GitHub: <https://github.com/HuanYuOWQ/dsh-live-task-progress> · MIT License
 | `stallAfterMs` | 15000 | 多久没有新数据就在进度行追加 `no data Ns`，不自动中止。 |
 | `proxy` | 空 | 可选显式 HTTP(S) 代理，例如 `http://127.0.0.1:7890`。优先于环境变量和系统代理。 |
 | `useSystemProxy` | true | 没有显式代理、环境变量代理时，Windows 上读取系统代理（仅 `http://`/`https://`，不支持 SOCKS/PAC）。 |
+| `requireEstimate` | true | 是否用 Host guard 强制长命令在 description 里带预计时间；设为 false 后不拦截，只保留提示词约定。 |
 
 环境变量代理由 DSH 启动器全局安装，下载工具直接复用；插件只额外处理显式配置和 Windows 系统代理。显式/系统代理使用插件依赖的 `undici`（`ProxyAgent` + 配套 fetch）建立隧道，主机名是本机回环地址时始终直连。进度文本与模型输出不会打印代理凭据。
 

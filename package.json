@@ -1,6 +1,6 @@
 {
   "name": "dsh-live-task-progress",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Live progress, estimates, output viewing, stop and skip-wait for long-running DSH tasks, with a progress-aware download_file tool.",
   "license": "MIT",
   "author": "HuanYuOWQ (https://github.com/HuanYuOWQ)",

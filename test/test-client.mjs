@@ -122,7 +122,7 @@ const downloadJob = { id: 'download-1', kind: 'download', label: 'model.bin', st
 const downloadView = internals.buildView(downloadJob, undefined, now, t)
 check('view: measured download', downloadView.variant === 'measured' && Math.abs(downloadView.fill - 0.42) < 0.0001 && downloadView.title === '下载 model.bin')
 const shellView = internals.buildView({ ...shellJob, startedAt: now - 48000 }, entry1, now, t)
-check('view: estimated shell', shellView.variant === 'estimated' && shellView.estimated === true && shellView.detail === '预计约 2 分钟 · 已用 0:48')
+check('view: estimated shell', shellView.variant === 'estimated' && shellView.estimated === true && shellView.detail === '预计约 2 分钟 · 已用 0:48 · 剩余 1:12', shellView.detail)
 check('view: waiting shell exposes skip wait', shellView.canSkip === true)
 const overrunView = internals.buildView({ ...shellJob, startedAt: now - 150000 }, entry1, now, t)
 check('view: overrun warning', overrunView.tone === 'warn' && overrunView.fill === 0.95 && overrunView.detail === '已用 2:30 · 已超预计 0:30', overrunView.detail)
@@ -136,10 +136,10 @@ const waitingDownloadView = internals.buildView(downloadJob, { description: unde
 check('view: waiting download never exposes skip wait', waitingDownloadView.canSkip === false)
 const waitJob = { id: 'wait-1', kind: 'wait', label: 'wait 20000ms', status: 'running', startedAt: now - 11000 }
 const waitView = internals.buildView(waitJob, undefined, now, t)
-check('view: a wait background job gets a timed estimate', waitView.variant === 'estimated' && waitView.estimated === true && waitView.title === 'wait 20000ms' && waitView.detail === '预计约 20 秒 · 已用 0:11', waitView.detail)
+check('view: a wait background job gets a timed estimate', waitView.variant === 'estimated' && waitView.estimated === true && waitView.title === 'wait 20000ms' && waitView.detail === '预计约 20 秒 · 已用 0:11 · 剩余 0:09', waitView.detail)
 const sleepJob = { id: 'pwsh-sleep', kind: 'pwsh', label: 'Start-Sleep -Milliseconds 30000', status: 'running', startedAt: now - 12000 }
 const sleepView = internals.buildView(sleepJob, { description: undefined, estimate: undefined, waiting: false }, now, t)
-check('view: a shell sleep label gets a timed estimate', sleepView.variant === 'estimated' && sleepView.estimated === true && sleepView.detail === '预计约 30 秒 · 已用 0:12', sleepView.detail)
+check('view: a shell sleep label gets a timed estimate', sleepView.variant === 'estimated' && sleepView.estimated === true && sleepView.detail === '预计约 30 秒 · 已用 0:12 · 剩余 0:18', sleepView.detail)
 const waitShellJob = { id: 'pwsh-wait', kind: 'pwsh', label: 'Start-Sleep -Milliseconds 180000', status: 'running', startedAt: now - 10000 }
 const waitLookup = internals.buildLookup(
   [waitShellJob],
