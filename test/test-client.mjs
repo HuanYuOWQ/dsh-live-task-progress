@@ -42,6 +42,10 @@ check('zh and en dictionaries have identical keys', JSON.stringify(Object.keys(i
 const estimateCases = [
   ['Install deps (预计约 2 分钟)', 120],
   ['Build (ETA ~90s)', 90],
+  ['Build (ETA 1h 30m 5s)', 5405],
+  ['预计 1 小时 30 分钟', 5400],
+  ['ETA 0.1s', 0.1],
+  ['ETA 0s', undefined],
   ['等待（预计 1-3 分钟）', 180],
   ['等待（预计 1 分 30 秒）', 90],
   ['预计约 1.5 分钟', 90],
@@ -62,6 +66,7 @@ const waitCases = [
   ['Start-Sleep -Milliseconds 2500', 2.5],
   ['Start-Sleep -Seconds 5', 5],
   ['Start-Sleep 5', 5],
+  ['sleep 45', 45],
   ['build 5s', undefined],
   ['wait 5s then run tests', undefined],
 ]
@@ -118,6 +123,23 @@ const lookup2 = internals.buildLookup(
 )
 check('lookup: background result estimate', lookup2.get('pwsh-2').description === 'Run tests (预计 45 秒)' && lookup2.get('pwsh-2').estimate === 45)
 
+const running = { name: 'pwsh', phase: 'start', args: argsOf({ command: 'npm test', description: 'New ETA 15s' }) }
+const promoted = {
+  kind: 'tool-result', name: 'pwsh',
+  content: [{ type: 'text', text: 'log\n[still running after 5000ms; moved to background job pwsh-2]' }],
+  args: argsOf({ command: 'npm test', description: 'Original ETA 180s' }),
+}
+const otherJob = { ...backgroundJob, id: 'pwsh-3' }
+const concurrent = internals.buildLookup([backgroundJob, otherJob], [running], [promoted])
+check('lookup: background id wins over a repeated foreground command', concurrent.get('pwsh-2').estimate === 180
+  && concurrent.get('pwsh-3').estimate === 15)
+check('lookup: command from another shell is ignored', internals.buildLookup([backgroundJob],
+  [{ ...running, name: 'bash' }], []).get('pwsh-2').estimate === undefined)
+check('lookup: ambiguous commands get no invented estimate', internals.buildLookup([backgroundJob, otherJob],
+  [running], []).get('pwsh-3').estimate === undefined)
+check('lookup: partial id does not match', internals.buildLookup([{ ...backgroundJob, id: 'pwsh-' }],
+  [], [promoted]).get('pwsh-').description === undefined)
+
 const downloadJob = { id: 'download-1', kind: 'download', label: 'model.bin', status: 'running', startedAt: now - 20000, progress: '42% · 12.8/20.7 MB · 8.4 MB/s · ETA 0:06 · 8 conn' }
 const downloadView = internals.buildView(downloadJob, undefined, now, t)
 check('view: measured download', downloadView.variant === 'measured' && Math.abs(downloadView.fill - 0.42) < 0.0001 && downloadView.title === '下载 model.bin')
@@ -128,6 +150,8 @@ const overrunView = internals.buildView({ ...shellJob, startedAt: now - 150000 }
 check('view: overrun warning', overrunView.tone === 'warn' && overrunView.fill === 0.95 && overrunView.detail === '已用 2:30 · 已超预计 0:30', overrunView.detail)
 const connectingJob = { id: 'download-2', kind: 'download', label: 'slow.bin', status: 'running', startedAt: now - 48000, progress: 'Connecting… · est. total 2:00' }
 const connectingView = internals.buildView(connectingJob, undefined, now, t)
+const zeroView = internals.buildView({ ...connectingJob, startedAt: now, progress: 'Connecting… · est. total 0:00' }, undefined, now, t)
+check('view: zero download estimate never produces NaN', zeroView.variant === 'indeterminate' && Number.isFinite(zeroView.fill))
 check('view: estimated download while connecting', connectingView.variant === 'estimated' && connectingView.estimated === true && Math.abs(connectingView.fill - 0.4) < 0.0001)
 const stalledJob = { ...downloadJob, progress: '42% · 12.8/20.7 MB · 0 B/s · 8 conn · no data 12s' }
 const stalledView = internals.buildView(stalledJob, undefined, now, t)
@@ -136,6 +160,7 @@ const waitingDownloadView = internals.buildView(downloadJob, { description: unde
 check('view: waiting download never exposes skip wait', waitingDownloadView.canSkip === false)
 const waitJob = { id: 'wait-1', kind: 'wait', label: 'wait 20000ms', status: 'running', startedAt: now - 11000 }
 const waitView = internals.buildView(waitJob, undefined, now, t)
+check('view: standalone wait never exposes skip', !internals.buildView(waitJob, { waiting: true }, now, t).canSkip)
 check('view: a wait background job gets a timed estimate', waitView.variant === 'estimated' && waitView.estimated === true && waitView.title === 'wait 20000ms' && waitView.detail === '预计约 20 秒 · 已用 0:11 · 剩余 0:09', waitView.detail)
 const sleepJob = { id: 'pwsh-sleep', kind: 'pwsh', label: 'Start-Sleep -Milliseconds 30000', status: 'running', startedAt: now - 12000 }
 const sleepView = internals.buildView(sleepJob, { description: undefined, estimate: undefined, waiting: false }, now, t)

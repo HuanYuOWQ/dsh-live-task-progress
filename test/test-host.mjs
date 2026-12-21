@@ -1,4 +1,6 @@
 import path from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { readFile, stat, writeFile } from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -102,6 +104,8 @@ const presentMissing = tool.presentCall({})
 check('presentCall tolerates missing arguments', presentMissing?.title === 'Download file' && Array.isArray(presentMissing.content) && presentMissing.content.length === 0)
 const presentNormal = tool.presentCall({ path: 'dir/file.bin', url: 'https://example.com/file.bin' })
 check('presentCall shows filename and URL', presentNormal?.title === 'Download file.bin' && presentNormal.content?.[0]?.text === 'https://example.com/file.bin')
+const signed = tool.presentCall({ url: 'https://user:password@example.com/file.bin?token=secret#private' })
+check('presentCall hides credentials, query and fragment', signed.content[0].text === 'https://example.com/file.bin')
 
 let rejected
 try {
@@ -141,6 +145,68 @@ const ctxOff = {
 mod.apply(ctxOff, { appearAfterMs: 10000, requireEstimate: false })
 check('requireEstimate: false disables the guard', guardsOff.length === 0)
 check('requireEstimate: false drops the enforcement sentence from the prompt', sectionsOff.length === 1 && !sectionsOff[0].text.includes('This is enforced'))
+
+for (const description of ['ETA 0s', 'wait 0s', 'Start-Sleep 0']) {
+  check(`guard rejects zero duration: ${description}`, guard({ name: 'bash', arguments: { description, run_in_background: true } })?.reason)
+}
+check('guard accepts bare sleep seconds', !guard({ name: 'bash', arguments: { description: 'sleep 30', timeoutMs: 60000 } }))
+mod.apply(ctx, { appearAfterMs: 2500, connections: 1, useSystemProxy: false })
+check('guard and prompt agree on fractional threshold', sections[1].text.includes('2.5 seconds')
+  && sections[1].text.includes('2500') && !sections[1].text.includes('short timeoutMs')
+  && guards[1]({ name: 'bash', arguments: { timeoutMs: 2501 } }).reason.includes('2.5'))
+let liveMs = 2500
+mod.apply(ctx, { appearAfterMs: { get: () => liveMs } })
+const timed = { name: 'pwsh', arguments: { timeoutMs: 5000, description: 'Run tests' } }
+check('DSH volatile threshold applies to prompt and guard', sections[2].text.includes('2.5 seconds') && guards[2](timed)?.reason)
+liveMs = 6000
+check('live threshold update reaches prompt and guard', sections[2].text.includes('6 seconds') && !guards[2](timed))
+
+const dir = path.join(here, 'test-run', 'host-' + randomUUID())
+const args = { url: 'http://127.0.0.1/model?token=secret', path: 'weights.bin' }
+const exec = { signal: new AbortController().signal, agent: { id: 'session-1' }, callId: 'call-1', rootCallId: 'root-1' }
+const jobs = []
+const log = []
+ctx.jobs.start = spec => {
+  const hooks = spec.run({ append: line => log.push(line), updateProgress() {} })
+  jobs.push({ spec, ...hooks })
+  return jobs.length
+}
+const controller = new AbortController()
+ctx.workingDirectory.ensure = async () => { controller.abort(); return dir }
+const download = tools[1]
+const early = await download.execute(args, { ...exec, signal: controller.signal }).catch(error => error)
+check('abort during preparation starts no job', early.name === 'AbortError' && jobs.length === 0)
+
+ctx.workingDirectory.ensure = async () => dir
+const originalFetch = globalThis.fetch
+try {
+  let respond
+  const ready = new Promise(resolve => {
+    globalThis.fetch = async () => new Promise(done => { respond = done; resolve() })
+  })
+  const first = await download.execute(args, exec)
+  await ready
+  const second = await download.execute({ ...args, overwrite: true }, exec)
+  const conflict = await jobs[Number(second.jobId) - 1].done
+  check('active paths are protected even with overwrite', conflict.status === 'failed' && conflict.detail.includes('conflict'))
+  await writeFile(first.path, 'created during fetch', { flag: 'wx' })
+  respond(new Response('downloaded'))
+  check('no overwrite if destination appears after preflight', (await jobs[0].done).status === 'failed'
+    && await readFile(first.path, 'utf8') === 'created during fetch' && await readFile(first.path + '.part', 'utf8') === 'downloaded')
+  check('job log omits query credentials', !log.join('').includes('secret'))
+  globalThis.fetch = async () => new Response('replacement')
+  await download.execute({ ...args, overwrite: true }, exec)
+  check('overwrite works after failure releases reservation', (await jobs[2].done).status === 'completed'
+    && await readFile(first.path, 'utf8') === 'replacement')
+  const other = await download.execute({ ...args, path: 'other.bin' }, exec)
+  check('ordinary job publishes atomically and removes part', (await jobs[3].done).status === 'completed'
+    && await readFile(other.path, 'utf8') === 'replacement' && !(await stat(other.path + '.part').catch(() => null)))
+  await download.execute({ ...args, path: 'cancel.bin' }, exec)
+  jobs[4].cancel('stop')
+  check('job cancellation settles as killed', (await jobs[4].done).status === 'killed')
+} finally {
+  globalThis.fetch = originalFetch
+}
 
 const failed = results.filter(value => !value)
 console.log(`\n${results.length - failed.length}/${results.length} checks passed`)

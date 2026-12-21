@@ -23,13 +23,13 @@ Task progress bar: a compact full-width panel above the DSH composer shows tasks
   - When the server supports `Range`, it downloads segments in parallel: 32 connections by default, up to 256. Small files (< 4 MiB), unknown sizes, compressed transfers and servers without `Range` automatically use one connection.
   - On a slow link you can raise `connections` to 256 through the tool argument; on errors, 429 or throttling, decrease the count and retry (up to 3 retries per segment).
   - Up to 3 retries per segment; the initial connection has a timeout; when data stalls for longer than `stallAfterMs`, the progress line shows `no data Ns` but the download is not aborted automatically — you decide whether to stop.
-  - The `.part` file is renamed to the target only after success; a failure or cancellation keeps `.part` (it is not deleted). An existing target or `.part` is never overwritten unless `overwrite: true`. V1 does not support resuming downloads.
+  - By default, the downloader creates `.part` exclusively. When the download finishes, it creates a hard link at the destination and removes the temporary name. An existing destination or a filesystem without hard-link support causes the job to fail and leave the downloaded `.part` in place. Only `overwrite: true` allows replacement and publishes by rename. V1 does not support resuming across jobs.
 - Estimate convention: a `pwsh` / `bash` command that may take more than 10 seconds can include an approximate duration in its `description`, for example `安装依赖（预计约 2 分钟）` or `Build project (ETA ~90s)`. The plugin reads that time and draws an estimated bar; without an estimate it shows only elapsed time and an indeterminate bar. So the model cannot silently skip the estimate forever, a Host-side guard rejects a `pwsh` / `bash` call before execution when its `timeoutMs` exceeds `appearAfterMs` (10 seconds by default) or `run_in_background: true` is set and its `description` has no parseable estimate (and is not a pure wait description). The rejection asks the model to add `（预计约 N 秒）` and retry. Short, non-background calls below the threshold are not blocked.
 - Download bars always use measured values; estimates are used only for tasks without measured data and are labeled "estimated".
 - Controls:
   - **View / Hide**: expand the task's live output without waiting for it to finish.
   - **Stop**: stops the task after a second confirmation; a foreground `pwsh` call waiting on it is terminated as well.
-  - **Skip wait**: appears only for command jobs while the agent is waiting on them with `job_output(..., wait: true)`. It sends a user-side steer message that ends the wait without aborting the job. A foreground `pwsh` wait cannot be turned into a background job losslessly, so the button is not shown for that case; the prompt suggests `run_in_background` or a shorter `timeoutMs` for long commands. `download_file` jobs **never show "Skip wait"** — only View and Stop.
+  - **Skip wait** appears only while the agent is waiting for a `pwsh` or `bash` job with `job_output(..., wait: true)`. It sends a user-side steer message that ends the wait without aborting the job. Foreground commands and `download_file` jobs hide this button. The prompt suggests `run_in_background` for long commands when available.
 
 ## Installation
 
@@ -68,7 +68,7 @@ Environment-variable proxies are installed globally by the DSH launcher and reus
 
 - HTTP(S) URLs only; no web-page parsing and no automatic login or DRM handling.
 - No fabricated percentages: without a total size or range information, it shows an indeterminate bar and the downloaded byte count.
-- Segmented downloads require the server to implement `206 Partial Content` and `Content-Range` correctly; any error fails that download and keeps `.part`, never mixing incomplete data.
+- Segmented downloads check `Content-Range`, response lengths and the version identifiers supplied by the server. Without a reliable validator, changes that preserve the file size may go undetected. Use `connections: 1` for resources that may be replaced during a download.
 - Clicking "Skip wait" during a foreground `pwsh` wait has no effect (the button is not shown); this is a limitation of DSH tool-call semantics.
 - Standalone background wait timer jobs (e.g. a shell `sleep`) get a timed bar but currently **do not show** "Skip wait"; stopping such a job ends the wait early.
 - The Windows `ProxyOverride` bypass list is not implemented; the full real system-proxy path (system proxy actually enabled + download) still needs manual verification.

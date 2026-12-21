@@ -21,6 +21,10 @@ for (let i = 0; i < size; i++) payload[i] = (i * 17 + 5) & 0xff
 
 const target = http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Length': payload.length, 'Content-Type': 'application/octet-stream' })
+  if (req.url === '/stall') {
+    res.write(payload.subarray(0, 1))
+    return
+  }
   res.end(payload)
 })
 await new Promise(resolve => target.listen(0, '127.0.0.1', resolve))
@@ -77,7 +81,22 @@ try {
     const finalBytes = await readFile(result.path)
     check('download through the explicit proxy uses a tunnel', tunnels > before, `tunnels=${tunnels}`)
     check('download through the proxy writes the exact bytes', result.bytes === size && finalBytes.equals(payload), `bytes=${result.bytes}`)
-    await transport.close()
+    // A stalled response must not hold dispatcher.close() open when creating
+    // the output file fails before the downloader acquires a reader.
+    const error = await downloadFile({
+      url: 'http://example.invalid/stall',
+      partPath: path.join(work, 'missing-' + suffix, 'output.part'),
+      finalPath: path.join(work, 'output-' + suffix),
+      dispatcher: transport.dispatcher,
+      fetchImpl: transport.fetch,
+    }).catch(caught => caught)
+    let timer
+    const closed = await Promise.race([
+      transport.close().then(() => true),
+      new Promise(resolve => { timer = setTimeout(() => resolve(false), 3000) }),
+    ])
+    clearTimeout(timer)
+    check('open failure releases a stalled proxy response', error.code === 'ENOENT' && closed)
   }
 } finally {
   target.close()

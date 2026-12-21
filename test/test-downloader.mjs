@@ -1,5 +1,6 @@
 import http from 'node:http'
-import { mkdir, readFile, stat } from 'node:fs/promises'
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { downloadFile, splitRanges, parseContentRange, formatClock, SpeedWindow } from '../lib/downloader.js'
@@ -7,6 +8,7 @@ import { downloadFile, splitRanges, parseContentRange, formatClock, SpeedWindow 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const work = path.join(here, 'test-run')
 await mkdir(work, { recursive: true })
+const runId = randomUUID()
 
 function pattern(size) {
   const buffer = Buffer.allocUnsafe(size)
@@ -252,6 +254,103 @@ async function diskOf(out) {
   check('404: creates no final file', await stat(out.finalPath).then(() => false, () => true))
 }
 
+// Controlled HTTP responses with real disk writes and irregular offsets.
+function partial(start, end, body, tag = '"v1"') {
+  return new Response(body, {
+    status: 206,
+    headers: { 'Content-Range': `bytes ${start}-${end}/${big.length}`, ETag: tag },
+  })
+}
+
+function ranges(handler) {
+  return async (_url, { headers }) => {
+    const [start, end] = headers.Range.slice(6).split('-').map(Number)
+    if (end === 0) return partial(0, 0, big.subarray(0, 1))
+    return handler(start, end, headers) ?? partial(start, end, big.subarray(start, end + 1))
+  }
+}
+
+{
+  const starts = []
+  const validators = []
+  const out = await runDownload('retry-offset', '/', {
+    connections: 2,
+    fetchImpl: ranges((start, end, headers) => {
+      validators.push(headers['If-Range'])
+      if (start >= big.length / 2) return
+      starts.push(start)
+      if (starts.length === 1) return partial(start, end, big.subarray(0, 100003))
+      if (starts.length === 2) return new Response(null, { status: 502 })
+      if (starts.length === 3) return new Response(null, { status: 429 })
+    }),
+  })
+  check('retry: three retries resume at the next unwritten byte', starts.join() === '0,100003,100003,100003')
+  check('retry: all requests pin the probe validator', validators.length === 5 && validators.every(v => v === '"v1"'))
+  check('retry: exact bytes on disk after recovery', (await diskOf(out)).equals(big))
+}
+
+for (const [name, handler, expected] of [
+  ['changed', (a, b) => a > 0 ? partial(a, b, Buffer.alloc(b - a + 1), '"v2"') : undefined, /remote file changed/],
+  ['wrong-end', (a, b) => partial(a, b - 1, big.subarray(a, b + 1)), /unexpected range/],
+  ['overflow', (a, b) => partial(a, b, Buffer.alloc(b - a + 2)), /exceeds/],
+]) {
+  const out = await runDownload(`${name}-${runId}`, '/', { connections: 2, fetchImpl: ranges(handler) })
+  check(`range: ${name} does not publish`, expected.test(out.error?.message) && !(await stat(out.finalPath).catch(() => null)))
+}
+
+{
+  const out = await runDownload('unsolicited-' + runId, '/', {
+    fetchImpl: async () => partial(103, 105, 'abc'),
+  })
+  check('single: rejects unsolicited 206', /HTTP 206/.test(out.error?.message) && !(await stat(out.finalPath).catch(() => null)))
+}
+
+{
+  const controller = new AbortController()
+  let requests = 0
+  const out = await runDownload('backoff-' + runId, '/', {
+    connections: 2,
+    signal: controller.signal,
+    fetchImpl: ranges((a) => {
+      if (a !== 0) return
+      requests++
+      setTimeout(() => controller.abort(), 20)
+      return new Response(null, { status: 503 })
+    }),
+  })
+  check('retry: abort stops retries and keeps part', out.error?.name === 'AbortError' && requests === 1
+    && (await stat(out.partPath)).isFile() && !(await stat(out.finalPath).catch(() => null)))
+}
+
+{
+  const name = 'protected-' + runId
+  const finalPath = path.join(work, name + '.bin')
+  await writeFile(finalPath, 'original', { flag: 'wx' })
+  const out = await runDownload(name, '/', { overwrite: false, fetchImpl: async () => new Response('new') })
+  check('publish: existing target survives, part retained', out.error?.code === 'EEXIST'
+    && await readFile(finalPath, 'utf8') === 'original' && await readFile(out.partPath, 'utf8') === 'new')
+  let cancelled = false
+  const retry = await runDownload(name, '/', {
+    overwrite: false,
+    fetchImpl: async () => new Response(new ReadableStream({ cancel() { cancelled = true } })),
+  })
+  check('open failure: partial survives and HTTP body is cancelled', retry.error?.code === 'EEXIST'
+    && cancelled && await readFile(out.partPath, 'utf8') === 'new')
+}
+
+{
+  const controller = new AbortController()
+  const out = await runDownload('late-cancel-' + runId, '/', {
+    signal: controller.signal,
+    fetchImpl: async () => new Response(new ReadableStream({
+      start(stream) { stream.enqueue(new Uint8Array([42])) },
+      pull(stream) { controller.abort(); stream.close() },
+    }, { highWaterMark: 0 })),
+  })
+  check('single: cancellation before publication keeps part', out.error?.name === 'AbortError'
+    && (await readFile(out.partPath)).equals(Buffer.from([42])) && !(await stat(out.finalPath).catch(() => null)))
+}
+
 // Pure helpers.
 check('helpers: splitRanges caps by chunk floor', splitRanges(6 * 1024 * 1024, 500).length === 24)
 check('helpers: parseContentRange', parseContentRange('bytes 0-99/200')?.total === 200)
@@ -261,6 +360,7 @@ check('helpers: formatClock', formatClock(3661) === '1:01:01')
   speed.reset(0, 0)
   speed.add(1000, 1000)
   check('helpers: speed uses a recent sample window', Math.abs(speed.rate(1000) - 1000) < 0.001)
+  check('helpers: idle time counts towards ETA', speed.rate(4000) === 250)
   check('helpers: speed decays to zero after a stall', speed.rate(12000) === 0)
   const fast = new SpeedWindow()
   fast.reset(0, 0)
