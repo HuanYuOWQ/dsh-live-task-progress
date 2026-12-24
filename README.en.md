@@ -1,35 +1,61 @@
-# dsh-live-task-progress
+# Live Task Progress for DeepSeek Harness
 
-English | [简体中文](README.md)
+English · [简体中文](README.md) · [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) · [MIT license](LICENSE)
 
-Live task progress above the DSH composer, plus a measured HTTP(S) download tool, wait-task timers, and task controls. Tested on DeepSeek Harness 0.3.0-rc.4 (Windows desktop profile).
+**Track long-running tasks just above the DSH message box.** See how much of a model has downloaded, pause it during a call, or open a build log while the command is still running. By default, tasks appear after 10 seconds.
 
-GitHub: <https://github.com/HuanYuOWQ/dsh-live-task-progress> · MIT License
+![Pause a download at 62%, resume it after a meeting, then open the live build log](docs/demo/progress.gif)
 
-Task progress bar: a compact full-width panel above the DSH composer shows tasks that have been running for more than 10 seconds. The built-in `download_file` downloader reports real byte progress, speed, ETA and multi-connection downloads; wait tasks get timed bars; tasks also offer live output, stop, and skip-wait controls.
+*This accelerated demo uses sample data. The meeting reminder illustrates a use case. You control when to pause and resume.*
 
-> Status: early version (0.2.0). Verified on DSH 0.3.0-rc.4 with a Windows desktop profile; other DSH versions and platforms are untested.
+## Installation
 
-![Download task progress bar](docs/images/download-progress.png)
-![Wait task progress bar](docs/images/wait-progress.png)
-![Command progress bar with an estimate](docs/images/eta-progress.png)
+1. Search **dsh-market** for `dsh-live-task-progress`, then install and enable it. Alternatively, download the `.tgz` package from [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) and install it from the DSH Plugins page.
+2. **Quit and restart DSH** to load both the download tool and the task panel.
 
-## Features
+Version **0.2.0** has been tested on DSH 0.3.0-rc.4 with a Windows desktop profile. Other versions and platforms are untested.
 
-- Running tasks appear in a full-width panel above the composer (`conversation.input.dock`, before the todo dock). Tasks that finish within `appearAfterMs` (10 seconds by default) are not shown. Each task is one line: title, progress bar, detail text and action buttons; the detail text is ellipsized when it is long (hover to see the full text).
-- Wait/sleep background tasks are shown too: when the task title, description or shell command is recognizable as a wait (e.g. `wait 30000ms`, `wait 3 minutes`, `等待 30 秒`, `Start-Sleep -Milliseconds 30000`), a timed "estimated" bar is drawn from the known duration and shows elapsed time; a wait that finishes in under 10 seconds is still not shown. There is no standalone `wait` tool in the current Agent tool list; this covers DSH-registered background jobs (including shell sleeps). Internal model thinking, or merely calling `job_output(wait:true)`, does not create a row by itself.
-- `download_file` downloads an HTTP(S) file to local disk as a DSH background job:
-  - It streams the response and reports downloaded bytes, total size (when `Content-Length` is present), percentage, speed and time remaining.
-  - When the server supports `Range`, it downloads segments in parallel: 32 connections by default, up to 256. Small files (< 4 MiB), unknown sizes, compressed transfers and servers without `Range` automatically use one connection.
-  - On a slow link you can raise `connections` to 256 through the tool argument; on errors, 429 or throttling, decrease the count and retry (up to 3 retries per segment).
-  - Up to 3 retries per segment; the initial connection has a timeout; when data stalls for longer than `stallAfterMs`, the progress line shows `no data Ns` but the download is not aborted automatically — you decide whether to stop.
-  - The downloader creates `.part` exclusively. It publishes via a hard link when possible and falls back to exclusive copying on filesystems without hard links. A copy may be visible while incomplete. Wait for the job to finish. Only `overwrite: true` permits replacement.
-- Estimate convention: a `pwsh` / `bash` command that may take more than 10 seconds can include an approximate duration in its `description`, for example `安装依赖（预计约 2 分钟）` or `Build project (ETA ~90s)`. The plugin reads that time and draws an estimated bar; without an estimate it shows only elapsed time and an indeterminate bar. So the model cannot silently skip the estimate forever, a Host-side guard rejects a `pwsh` / `bash` call before execution when its `timeoutMs` exceeds `appearAfterMs` (10 seconds by default) or `run_in_background: true` is set and its `description` has no parseable estimate (and is not a pure wait description). The rejection asks the model to add `（预计约 N 秒）` and retry. Short, non-background calls below the threshold are not blocked.
-- Download bars always use measured values; estimates are used only for tasks without measured data and are labeled "estimated".
-- Controls:
-  - **View / Hide**: expand the task's live output without waiting for it to finish.
-  - **Stop**: stops the task after a second confirmation; a foreground `pwsh` call waiting on it is terminated as well.
-  - **Skip wait** appears only while the agent is waiting for a `pwsh` or `bash` job with `job_output(..., wait: true)`. It sends a user-side steer message that ends the wait without aborting the job. Foreground commands and `download_file` jobs hide this button. The prompt suggests `run_in_background` for long commands when available.
+## Reading the panel
+
+| Task | What you see | What you can do |
+| --- | --- | --- |
+| Download with `download_file` | Bytes received. For files of known size, the percentage, speed and estimated time left | Select **Pause** to free up bandwidth, then **Resume** to continue |
+| Run `pwsh` or `bash` | A striped bar marked **estimated** when the command has a time estimate | Select **View** to follow or copy live output |
+| Wait or sleep in the background | Elapsed and remaining time when the duration is known | Select **Stop** and confirm to end the timer early |
+
+**Skip wait or stop the task?** When the agent is waiting for a background command, **Skip wait** frees the agent to work on something else while the command continues. **Stop** terminates the task after confirmation.
+
+## Try a download
+
+Replace the example URL with a direct file link and send this message to DSH.
+
+> Use `download_file` to download `https://example.org/model.bin` into the current directory as `model.bin`.
+
+After a failure or cancellation, keep both `.part` and `.part.resume.json` and make sure the server supports range requests. See [Pause, resume and verification](#pause-resume-and-verification) for details.
+
+## Task detection and controls
+
+Each task takes one row above the composer. Hover over truncated details to read them. Adjust `appearAfterMs` to change the default 10-second delay.
+
+### Follow output or skip a wait
+
+- Select **View** to see live output. Scroll up to pause automatic scrolling and check **Follow output** to return to the bottom. **Copy output** copies only the text DSH still retains.
+- **Skip wait** appears while the agent waits for a background `pwsh` or `bash` job through `job_output(..., wait: true)`. It sends a message on your behalf to end the wait. The command keeps running.
+- Select **Stop** and confirm to terminate the task. This also terminates a foreground `pwsh` call waiting on it.
+
+### How progress is calculated
+
+- **Commands** use the time estimate in `description`, such as `Build project (ETA ~90s)`. The striped bar shows when the command runs past its estimate. Without an estimate the panel shows elapsed time and an indeterminate bar.
+- **Timers** use durations in job titles, descriptions or commands such as `wait 30 seconds` and `Start-Sleep -Milliseconds 30000`. Only jobs registered with DSH get a row. Model thinking and a standalone `job_output` call do not create one.
+- **Downloads** use the actual byte count. If the total is unknown, a supplied duration produces a bar marked **estimated**. Otherwise the bar is indeterminate and the byte count remains visible.
+
+By default, the plugin checks for a time estimate before running `pwsh` or `bash` with `timeoutMs` above `appearAfterMs` or `run_in_background: true`. If the estimate is missing or unreadable, it asks the agent to add one and retry. Pure waits are exempt. Set `requireEstimate` to `false` to disable this check.
+
+### Parallel downloads and file handling
+
+- `download_file` runs as a background HTTP(S) job. Servers supporting `Range` allow 32 connections by default and up to 256 via `connections`. Files under 4 MiB, unknown sizes, compressed transfers and servers without `Range` use a single connection.
+- Each segment gets up to three retries. Reduce the connection count if the server throttles requests or returns HTTP 429. Waiting for headers has a timeout. If data stalls longer than `stallAfterMs`, the panel shows `no data Ns` and the job keeps waiting.
+- The downloader creates an exclusive `.part` file and uses a hard link to publish the result when possible. Otherwise it uses an exclusive copy, which may be visible before completion. Wait for the job to finish. Replacing an existing file requires `overwrite: true`.
 
 ## Pause, resume and verification
 
@@ -37,7 +63,6 @@ Task progress bar: a compact full-width panel above the DSH composer shows tasks
 - For a known length with a strong ETag or a supplied SHA-256, the downloader saves a `.part.resume.json` checkpoint every five seconds and on cancellation or failure. Keep it alongside `.part`. Call `download_file` again with the same URL, path and optional digest plus `resume: true`. A missing partial starts a new download. Resuming requires Range support and cannot be combined with `overwrite: true`.
 - The checkpoint stores a URL digest. Resume validates each local prefix and the remote version. An old partial without a checkpoint, a changed URL or a changed version prevents recovery. Preallocated file size does not indicate progress.
 - Set `sha256` to a trusted 64-digit hexadecimal SHA-256 digest to verify the complete file on disk before publication. On mismatch the partial is retained and the destination remains unchanged. Check the source and digest before restarting.
-- Live output follows new text. Scroll up to pause, then check **Follow output** to return to the bottom. **Copy output** copies the retained text. DSH may already have discarded earlier output.
 
 Use the same arguments to start a download and continue it after stopping.
 
@@ -45,11 +70,16 @@ Use the same arguments to start a download and continue it after stopping.
 {"url":"https://example.org/model.bin","path":"model.bin","connections":4,"resume":true}
 ```
 
-## Installation
+<details>
+<summary>Original screenshots of downloads, timers and commands</summary>
 
-Currently verified only on DSH 0.3.0-rc.4 with a Windows desktop profile.
+![Download task progress bar](docs/images/download-progress.png)
+![Wait task progress bar](docs/images/wait-progress.png)
+![Command progress bar with an estimate](docs/images/eta-progress.png)
 
-If you would rather not build it yourself, download the latest `dsh-live-task-progress-0.2.0.tgz` from [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) and install that tgz from the DSH Plugins page.
+</details>
+
+## Build from source
 
 1. From the repository root, install dependencies and pack:
 
@@ -81,7 +111,7 @@ Environment-variable proxies are installed globally by the DSH launcher and reus
 ## Limitations
 
 - HTTP(S) URLs only; no web-page parsing and no automatic login or DRM handling.
-- No fabricated percentages: without a total size or range information, it shows an indeterminate bar and the downloaded byte count.
+- Download percentages require a known total size.
 - Segmented downloads check `Content-Range`, response lengths and the version identifiers supplied by the server. Without a reliable validator, changes that preserve the file size may go undetected. Use `connections: 1` for resources that may be replaced during a download.
 - Clicking "Skip wait" during a foreground `pwsh` wait has no effect (the button is not shown); this is a limitation of DSH tool-call semantics.
 - Standalone background wait timer jobs (e.g. a shell `sleep`) get a timed bar but currently **do not show** "Skip wait"; stopping such a job ends the wait early.
@@ -119,4 +149,5 @@ locale/               plugin metadata
 cordis.patch.yml      plugin configuration defaults
 test/                 standalone tests
 docs/images/          README screenshots
+docs/demo/            README animation (excluded from the plugin package)
 ```

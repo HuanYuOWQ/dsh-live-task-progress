@@ -1,43 +1,70 @@
-# dsh-live-task-progress
+# 任务进度条 · dsh-live-task-progress
 
-简体中文 | [English](README.en.md)
+简体中文 · [English](README.en.md) · [下载插件](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) · [MIT 许可](LICENSE)
 
-Live task progress above the DSH composer, plus a measured HTTP(S) download tool, wait-task timers, and task controls. Tested on DeepSeek Harness 0.3.0-rc.4 (Windows desktop profile).
+**在 DeepSeek Harness（DSH）的输入框上方，看长任务跑到了哪一步。**
 
-GitHub: <https://github.com/HuanYuOWQ/dsh-live-task-progress> · MIT License
+下载模型时，随时查看速度和预计剩余时间。要开视频会议了？点一下暂停，开完会再继续。打包项目时，展开实时日志就能看到当前步骤。默认只显示运行满 10 秒的任务。
 
-任务进度条：在 DSH 输入框上方以整行紧凑面板显示运行超过 10 秒的任务；内置 `download_file` 下载器提供真实字节进度、速度、ETA 和多连接并发下载，另有等待任务时间条、查看输出、停止和跳过等待。
+![下载到 62% 时手动暂停，会后继续下载，再展开项目打包日志](docs/demo/progress.gif)
 
-> 状态：早期版本（0.2.0）。已在 DSH 0.3.0-rc.4 / Windows 桌面 profile 实测；其他 DSH 版本与平台尚未验证。
+*演示使用示例数据并加快了播放速度。会议提醒用于说明场景，暂停和继续由用户手动操作。*
 
-![下载任务进度条](docs/images/download-progress.png)
-![等待任务进度条](docs/images/wait-progress.png)
-![带估算的命令进度条](docs/images/eta-progress.png)
+## 安装
 
-## 功能
+1. 在 **dsh-market** 搜索 `dsh-live-task-progress`，点击「安装」并启用。也可以在 [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) 下载 `.tgz` 安装包，在 DSH 插件页安装。
+2. **完全退出并重新启动 DSH**，让下载工具和任务面板都生效。
 
-- 运行中的任务以整行面板显示在输入框上方（`conversation.input.dock`，任务待办栏之前）；不超过 `appearAfterMs`（默认 10 秒）就结束的任务不显示。每条任务占一行：标题、进度条、详细进度和操作按钮横向排列，信息过多时详细进度以省略号收起（悬停可看全文）。
-- 等待/睡眠类后台任务同样会显示：任务标题、描述或 shell 命令能识别为等待（如 `wait 30000ms`、`wait 3 分钟`、`等待 30 秒`、`Start-Sleep -Milliseconds 30000`）时，会按已知时长绘制“估算”时间条并显示已用时间；运行不满 10 秒的等待仍不显示。当前 Agent 的工具清单里没有独立的 `wait` 工具，这里兼容的是 DSH 注册的后台任务（包括 shell sleep）；模型内部思考或单纯的 `job_output(wait:true)` 调用不会单独成行。
-- `download_file` 工具把 HTTP(S) 文件下载到本地，并作为 DSH 后台任务运行：
-  - 读取响应流时实时统计已下载字节、总大小（有 `Content-Length` 时）、百分比、速度和剩余时间。
-  - 服务器支持 `Range` 时按连接数分段并行下载；默认 32 个连接，最多 256 个。小文件（< 4 MiB）、未知大小、压缩传输或不支持 `Range` 的服务器自动使用 1 个连接。
-  - 大文件慢速链路可以通过工具参数 `connections` 临时拉到 256；服务器报错、429 或限流时降低连接数再试（每段失败会重试 3 次）。
-  - 每段失败重试 3 次；首次连接有超时；数据停住超过 `stallAfterMs` 时进度行显示 `no data Ns`，但不会擅自中止，由用户决定是否停止。
-  - 默认独占创建 `.part`。完成后优先使用硬链接创建目标，文件系统不支持硬链接时改为独占复制。复制过程可能看到尚未写完的目标，请等待任务完成。只有 `overwrite: true` 才允许替换已有文件。
-- 估算约定：`pwsh` / `bash` 命令如果可能超过 10 秒，可在命令的 `description` 里附带预计时间，例如 `安装依赖（预计约 2 分钟）` 或 `Build project (ETA ~90s)`。插件读取该时间绘制估算条；没有估算就只显示已用时间和不确定进度。为避免模型漏写导致永远只有已用时间，Host 端有一道 guard：`timeoutMs` 超过 `appearAfterMs`（默认 10 秒）或设了 `run_in_background: true` 的 `pwsh` / `bash` 调用，如果 `description` 里没有可解析的预计时间（也不是纯等待描述），会在执行前被拒绝并提示模型补上 `（预计约 N 秒）` 后重试；短于门槛且非后台的命令不拦。
-- 下载任务的进度条始终用实测值；估算只用于没有实测数据的任务，并明确标记“估算”。
-- 操作：
-  - **查看 / 收起**：展开任务的实时输出（不需要等任务结束）。
-  - **停止**：两次确认后停止任务；正在前台等待的 `pwsh` 调用会被终止。
-  - **跳过等待**仅在代理正用 `job_output(..., wait: true)` 等待 `pwsh` 或 `bash` 任务时出现。它发送一条用户立场消息（steer），结束等待但不中止任务。前台命令和 `download_file` 下载任务不显示该按钮。提示词会建议在可用时通过 `run_in_background` 启动长命令。
+当前版本为 **0.2.0**，已在 Windows 桌面版 DSH 0.3.0-rc.4 验证。其他版本和平台尚未验证。
 
-## 暂停、断点续传与校验
+## 怎么看进度
+
+| 任务 | 进度条显示什么 | 可以做什么 |
+| --- | --- | --- |
+| 用 `download_file` 下载文件 | 按已接收的字节统计。总大小已知时，显示百分比、速度和预计剩余时间 | 临时需要带宽时点「暂停」，之后点「继续」 |
+| 运行 `pwsh` 或 `bash` | 有预计耗时就显示带「估算」标记的斜纹条 | 点「查看」跟随或复制输出，排查任务停在哪一步 |
+| 后台等待或休眠 | 识别到等待时长后，显示已用和剩余时间 | 需要提前结束这次等待时，点「停止」并确认 |
+
+**跳过等待和停止任务有什么区别？** 当助手正在等待后台命令返回时，点「跳过等待」可以让助手先做别的事，原命令继续运行。点「停止」并确认会终止任务。
+
+## 试试下载
+
+把下面的链接换成实际的直链，发给 DSH。
+
+> 请用 `download_file` 把 `https://example.org/model.bin` 下载到当前目录，保存为 `model.bin`。
+
+如果任务已停止或下载失败，恢复前请保留 `.part` 和 `.part.resume.json`，并确认服务器支持分段请求。具体条件见[断点续传与校验](#断点续传与校验)。
+
+## 任务识别与控制
+
+每个任务在输入框上方占一行，详情放不下时可以悬停查看。默认只显示运行满 10 秒的任务，修改 `appearAfterMs` 即可调整。
+
+### 查看输出和跳过等待
+
+- 点「查看」展开实时输出。向上滚动会暂停跟随，重新勾选即可回到底部。「复制输出」只能复制 DSH 仍然保留的文本。
+- 只有助手通过 `job_output(..., wait: true)` 等待后台 `pwsh` 或 `bash` 命令时，才会出现「跳过等待」。点击后，插件会以用户身份发送一条消息，让助手结束等待。原命令继续运行。
+- 需要终止任务时，点「停止」再点「确认停止」。这也会终止正在前台等待的 `pwsh` 调用。
+
+### 进度是怎么算的？
+
+- **命令**依据 `description` 里的预计耗时绘制斜纹条，例如 `安装依赖（预计约 2 分钟）`。超时后会显示超出多久。没有估算时，只显示已用时间和不确定进度条。
+- **等待**根据任务标题、描述或命令里的时长计时，例如 `等待 30 秒` 或 `Start-Sleep -Milliseconds 30000`。只有 DSH 注册的任务才会出现。模型思考和单独的 `job_output` 调用不会新增一行。
+- **下载**按实际收到的字节计算百分比。总大小未知时，有预计耗时就显示「估算」，否则只显示已下载字节和不确定进度条。
+
+默认情况下，如果 `pwsh` 或 `bash` 的 `timeoutMs` 大于 `appearAfterMs`，或设置了 `run_in_background: true`，插件会在执行前检查预计耗时。缺少有效估算时，插件会要求助手补充后重试。纯等待描述除外。将 `requireEstimate` 设为 `false` 可关闭这项检查。
+
+### 并行下载和文件写入
+
+- `download_file` 在后台下载 HTTP(S) 文件。服务器支持 `Range` 时默认使用 32 个连接，可用 `connections` 调整至最多 256 个。小于 4 MiB、总大小未知、压缩传输或服务器不支持分段时使用单连接。
+- 每段失败最多重试 3 次。出现 HTTP 429 或限流时，请降低连接数。等待响应头有超时限制。超过 `stallAfterMs` 未收到新数据时，面板显示 `no data Ns`，任务会继续等待。
+- 下载器独占创建 `.part` 临时文件。完成后优先通过硬链接创建目标文件，不支持时改用独占复制。复制期间目标可能尚未写完，请等待任务完成。只有 `overwrite: true` 才允许替换已有文件。
+
+## 断点续传与校验
 
 - 在下载任务上点击“暂停”或“继续”。同一会话也可用 `/tp-download pause <job-id>` 和 `/tp-download resume <job-id>`。可恢复的分段暂停时会断开请求，继续时从各自的写入位置重新请求。普通流暂停读取时，网络仍可能缓冲少量数据，服务器也可能超时。
-- 已知大小、带强 ETag 或提供了预期 SHA-256 的文件会自动记录 `.part.resume.json`。下载过程中每 5 秒更新，停止或失败时再保存一次。保留它和 `.part`，然后用相同的 URL、路径和可选校验值重新调用 `download_file`，加上 `resume: true`。没有局部文件时会新建下载。续传要求服务器支持 Range，不能同时指定 `overwrite: true`。
+- 文件大小已知时，只要服务器返回强 ETag，或你提供了预期的 SHA-256，插件就会自动记录 `.part.resume.json`。下载过程中每 5 秒更新，停止或失败时再保存一次。保留它和 `.part`，然后用相同的 URL、路径和可选校验值重新调用 `download_file`，加上 `resume: true`。没有局部文件时会新建下载。续传要求服务器支持 Range，不能同时指定 `overwrite: true`。
 - 续传前会核对本地每段的已写入字节和服务端版本。检查点只保存 URL 的摘要。旧版遗留的单独 `.part`、过期签名导致的 URL 变化或版本不匹配都会拒绝续传。不要用预分配文件的大小判断进度。
 - 传入可选的 `sha256`，值为可信来源提供的 64 位十六进制摘要。文件发布前会从磁盘重新计算校验值。校验失败会保留临时文件，原目标不变。请核对来源和摘要后重新下载。
-- “查看”面板默认跟随新输出。向上滚动会暂停跟随，重新勾选即可回到底部。点击“复制输出”复制当前面板保留的文本，已经被 DSH 丢弃的内容无法恢复。
 
 例如，先下载文件，停止后用同样的参数继续。
 
@@ -45,11 +72,16 @@ GitHub: <https://github.com/HuanYuOWQ/dsh-live-task-progress> · MIT License
 {"url":"https://example.org/model.bin","path":"model.bin","connections":4,"resume":true}
 ```
 
-## 安装
+<details>
+<summary>查看下载、等待和命令的原始截图</summary>
 
-当前只在 DSH 0.3.0-rc.4 的 Windows desktop profile 上验证。
+![下载任务进度条](docs/images/download-progress.png)
+![等待任务进度条](docs/images/wait-progress.png)
+![带估算的命令进度条](docs/images/eta-progress.png)
 
-不想自己构建的话，直接到 [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) 下载最新的 `dsh-live-task-progress-0.2.0.tgz`，在 DSH 的插件页安装这个 tgz 即可。
+</details>
+
+## 从源码打包
 
 1. 在仓库根目录安装依赖并打包：
 
@@ -81,7 +113,7 @@ GitHub: <https://github.com/HuanYuOWQ/dsh-live-task-progress> · MIT License
 ## 限制
 
 - 仅支持 HTTP(S) URL；不解析网页、不自动跟随登录或 DRM。
-- 不编造百分比：没有总大小且没有服务器端分段信息时显示不确定进度和已下载字节。
+- 只有在总大小已知时才显示下载百分比。
 - 分段下载会核对 `Content-Range`、响应长度和服务端提供的版本标识。缺少可靠的版本标识时，无法识别所有等长文件变更。对可能被原地替换的资源，建议设置 `connections: 1`。
 - 前台 `pwsh` 等待中点击“跳过等待”无效（该按钮不显示）；这是 DSH 工具调用语义的限制。
 - 独立的后台 wait 计时任务（例如 shell `sleep`）显示为时间条，但当前**不显示**“跳过等待”；停止该任务会提前结束等待。
@@ -119,4 +151,5 @@ locale/                插件元数据
 cordis.patch.yml       插件配置默认值
 test/                  可独立运行的测试
 docs/images/           README 截图
+docs/demo/             首页演示动图（不随插件打包）
 ```
