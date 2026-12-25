@@ -15,7 +15,7 @@
 1. 在 **dsh-market** 搜索 `dsh-live-task-progress`，点击「安装」并启用。也可以在 [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) 下载 `.tgz` 安装包，在 DSH 插件页安装。
 2. **完全退出并重新启动 DSH**，让下载工具和任务面板都生效。
 
-当前版本为 **0.2.0**，已在 Windows 桌面版 DSH 0.3.0-rc.4 验证。其他版本和平台尚未验证。
+**v0.2.1** 默认允许没有预计耗时的命令直接运行。升级前若在配置中明确写过 `requireEstimate: true`，请删除该项或改为 `false` 以使用新默认值。
 
 ## 怎么看进度
 
@@ -51,7 +51,9 @@
 - **等待**根据任务标题、描述或命令里的时长计时，例如 `等待 30 秒` 或 `Start-Sleep -Milliseconds 30000`。只有 DSH 注册的任务才会出现。模型思考和单独的 `job_output` 调用不会新增一行。
 - **下载**按实际收到的字节计算百分比。总大小未知时，有预计耗时就显示「估算」，否则只显示已下载字节和不确定进度条。
 
-默认情况下，如果 `pwsh` 或 `bash` 的 `timeoutMs` 大于 `appearAfterMs`，或设置了 `run_in_background: true`，插件会在执行前检查预计耗时。缺少有效估算时，插件会要求助手补充后重试。纯等待描述除外。将 `requireEstimate` 设为 `false` 可关闭这项检查。
+默认只用一句提示建议助手为长命令提供预计耗时。即使超时上限设为 30 秒，命令实际只跑了 2 秒，也会直接完成，面板不会出现。
+
+只有显式开启 `requireEstimate` 时才会检查 `pwsh` 和 `bash`。此时若 `timeoutMs` 大于 `appearAfterMs` 或 `run_in_background: true`，缺少有效估算的调用会被拒绝并要求助手重试。能识别出时长的纯等待描述除外。
 
 ### 并行下载和文件写入
 
@@ -106,7 +108,17 @@
 | `stallAfterMs` | 15000 | 多久没有新数据就在进度行追加 `no data Ns`，不自动中止。 |
 | `proxy` | 空 | 可选显式 HTTP(S) 代理，例如 `http://127.0.0.1:7890`。优先于环境变量和系统代理。 |
 | `useSystemProxy` | true | 没有显式代理、环境变量代理时，Windows 上读取系统代理（仅 `http://`/`https://`，不支持 SOCKS/PAC）。 |
-| `requireEstimate` | true | 是否用 Host guard 强制长命令在 description 里带预计时间；设为 false 后不拦截，只保留提示词约定。 |
+| `requireEstimate` | false | 严格检查命令预计耗时。开启后优先于 `suggestEstimate`，会向助手说明规则。 |
+| `suggestEstimate` | true | 在系统提示中建议助手为长命令提供耗时估算。关闭后仍显示已有估算。 |
+| `enableDownload` | true | 注册 `download_file` 工具和 `/tp-download` 控制命令。关闭后仍可查看命令进度和日志。 |
+
+**只用任务面板**时，可将以下三项合并到现有 `config` 并完全重启 DSH。这样插件不会注册 ETA 提示、命令拦截器或下载工具。需要保留下载能力时，把 `enableDownload` 改为 `true` 即可。
+
+```yaml
+requireEstimate: false
+suggestEstimate: false
+enableDownload: false
+```
 
 环境变量代理由 DSH 启动器全局安装，下载工具直接复用；插件只额外处理显式配置和 Windows 系统代理。显式/系统代理使用插件依赖的 `undici`（`ProxyAgent` + 配套 fetch）建立隧道，主机名是本机回环地址时始终直连。进度文本与模型输出不会打印代理凭据。
 

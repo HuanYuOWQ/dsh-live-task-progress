@@ -149,6 +149,9 @@ check('view: measured download', downloadView.variant === 'measured' && Math.abs
 const shellView = internals.buildView({ ...shellJob, startedAt: now - 48000 }, entry1, now, t)
 check('view: estimated shell', shellView.variant === 'estimated' && shellView.estimated === true && shellView.detail === '预计约 2 分钟 · 已用 0:48 · 剩余 1:12', shellView.detail)
 check('view: waiting shell exposes skip wait', shellView.canSkip === true)
+const noEta = internals.buildView(shellJob, { description: 'Install packages', waiting: true }, now, t)
+check('view: no ETA still tracks elapsed time and allows skipping a wait',
+  noEta.variant === 'indeterminate' && !noEta.estimated && noEta.detail === '已用 0:20' && noEta.canSkip, noEta.detail)
 const overrunView = internals.buildView({ ...shellJob, startedAt: now - 150000 }, entry1, now, t)
 check('view: overrun warning', overrunView.tone === 'warn' && overrunView.fill === 0.95 && overrunView.detail === '已用 2:30 · 已超预计 0:30', overrunView.detail)
 const connectingJob = { id: 'download-2', kind: 'download', label: 'slow.bin', status: 'running', startedAt: now - 48000, progress: 'Connecting… · est. total 2:00' }

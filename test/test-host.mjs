@@ -17,53 +17,52 @@ check('host module imports', typeof mod.apply === 'function')
 check('host inject list', Array.isArray(mod.inject) && mod.inject.includes('tools') && mod.inject.includes('jobs'))
 check('Config export exists', mod.Config !== undefined)
 
-const tools = []
-const guards = []
-const sections = []
-const effects = []
-const ctx = {
-  effect(fn, label) {
-    effects.push(label)
-    return fn()
-  },
-  tools: {
-    register(tool) {
-      tools.push(tool)
-      return () => {}
+function setup(config = {}) {
+  const tools = [], guards = [], sections = [], commands = []
+  const ctx = {
+    effect: fn => fn(),
+    tools: {
+      register(tool) { tools.push(tool) },
+      guard(fn) { guards.push(fn) },
     },
-    guard(guard) {
-      guards.push(guard)
-      return () => {}
+    commands: { register(command) { commands.push(command) } },
+    systemPrompt: {
+      getSectionOrder: name => name === 'TOOL_PWSH' ? 1010 : 0,
+      section(section) { sections.push(section) },
     },
-  },
-  systemPrompt: {
-    getSectionOrder(name) {
-      return name === 'TOOL_PWSH' ? 1010 : 0
-    },
-    section(section) {
-      sections.push(section)
-      return () => {}
-    },
-  },
-  jobs: {},
-  workingDirectory: {},
+    jobs: {},
+    workingDirectory: {},
+  }
+  mod.apply(ctx, config)
+  return { ctx, tools, guards, sections, commands }
 }
-mod.apply(ctx, {
-  appearAfterMs: 10000,
-  connections: 32,
-  connectTimeoutMs: 30000,
-  stallAfterMs: 15000,
-  proxy: '',
-  useSystemProxy: true,
-})
 
+const defaults = setup()
+check('schema defaults to optional ETA and enabled downloads',
+  mod.Config.dict.requireEstimate.meta.default === false
+  && mod.Config.dict.suggestEstimate.meta.default === true
+  && mod.Config.dict.enableDownload.meta.default === true)
+check('no shell guard by default', defaults.guards.length === 0)
+check('default prompt is short and optional', defaults.sections.length === 1
+  && defaults.sections[0].text.includes('optionally') && defaults.sections[0].text.length <= 150)
+const probe = { name: 'pwsh', arguments: { description: 'Measure plugin prompt and tool schema size', timeoutMs: 30000 } }
+for (const { name, arguments: args } of [probe, { name: 'bash', arguments: { run_in_background: true } }]) {
+  check(`default never blocks ${name} without ETA`, !defaults.guards.some(fn => fn({ name, arguments: args })?.reason))
+}
+const { tools, sections, guards } = setup({ requireEstimate: true })
 check('registers download_file', tools.length === 1 && tools[0].name === 'download_file')
-const tool = tools[0]
+const tool = defaults.tools[0]
 check('tool has plain JSON-schema parameters', tool?.parameters?.type === 'object' && Array.isArray(tool.parameters.required))
 check('tool requires url and path', JSON.stringify(tool.parameters.required) === JSON.stringify(['url', 'path']))
 check('tool has a renderable output', typeof tool.output?.render === 'function' && tool.output.schema?.type === 'object')
-check('tool description names the 256-connection option', /toward 256/.test(tool.description))
-check('registers one prompt section', sections.length === 1 && /预计约 2 分钟/.test(sections[0].text))
+check('download schema keeps the connection limit and overwrite warning',
+  /1-256/.test(tool.parameters.properties.connections.description)
+  && /explicit request/.test(tool.parameters.properties.overwrite.description))
+check('compact tool definition', JSON.stringify({ name: tool.name, description: tool.description, parameters: tool.parameters }).length < 1100)
+check('default download command registered', defaults.commands[0]?.name === 'tp-download')
+check('tool output gives the job ID and destination', tool.output.render({}, { jobId: 'DL1', path: 'model.bin' })[0].text.includes('job_output(DL1)')
+  && tool.output.render({}, { jobId: 'DL1', path: 'model.bin' })[0].text.includes('model.bin'))
+check('registers one prompt section', sections.length === 1 && /ETA ~90s/.test(sections[0].text))
 check('prompt section retires cleanly', typeof sections[0].retirement === 'string' && sections[0].retirement.length > 0)
 check('registers one estimate guard', guards.length === 1 && typeof guards[0] === 'function')
 const guard = guards[0]
@@ -115,55 +114,41 @@ try {
 }
 check('rejects non-HTTP(S) URLs', rejected instanceof Error && /invalid arguments: invalid url/.test(rejected.message), rejected?.message)
 
-const guardsOff = []
-const sectionsOff = []
-const ctxOff = {
-  effect(fn) {
-    return fn()
-  },
-  tools: {
-    register() {
-      return () => {}
-    },
-    guard(value) {
-      guardsOff.push(value)
-      return () => {}
-    },
-  },
-  systemPrompt: {
-    getSectionOrder() {
-      return 0
-    },
-    section(section) {
-      sectionsOff.push(section)
-      return () => {}
-    },
-  },
-  jobs: {},
-  workingDirectory: {},
-}
-mod.apply(ctxOff, { appearAfterMs: 10000, requireEstimate: false })
-check('requireEstimate: false disables the guard', guardsOff.length === 0)
-check('requireEstimate: false drops the enforcement sentence from the prompt', sectionsOff.length === 1 && !sectionsOff[0].text.includes('This is enforced'))
+const off = setup({ requireEstimate: false })
+check('explicit false leaves only the optional hint', !off.guards.length && off.sections[0].text === defaults.sections[0].text)
+const quiet = setup({ suggestEstimate: false })
+check('no hint keeps download controls', !quiet.guards.length && !quiet.sections.length
+  && quiet.tools.length === 1 && quiet.commands.length === 1)
+const noDownload = setup({ enableDownload: false })
+check('no download tool or command when disabled', !noDownload.tools.length && !noDownload.commands.length
+  && noDownload.sections.length === 1 && !noDownload.guards.length)
+const panel = setup({ suggestEstimate: false, enableDownload: false })
+check('panel only registers no model tools, controls, prompts or guards',
+  !panel.sections.length && !panel.guards.length && !panel.commands.length && !panel.tools.length)
+const strict = setup({ requireEstimate: true, suggestEstimate: false, enableDownload: false })
+check('strict mode always explains its rule', strict.sections[0].text.includes('timeoutMs') && strict.guards[0](probe)?.reason)
+check('strict refusal omits potentially sensitive descriptions', !guard(probe).reason.includes(probe.arguments.description))
+check('strict timeout threshold is exclusive', !guard({ name: 'bash', arguments: { timeoutMs: 10000 } }))
 
 for (const description of ['ETA 0s', 'wait 0s', 'Start-Sleep 0']) {
   check(`guard rejects zero duration: ${description}`, guard({ name: 'bash', arguments: { description, run_in_background: true } })?.reason)
 }
 check('guard accepts bare sleep seconds', !guard({ name: 'bash', arguments: { description: 'sleep 30', timeoutMs: 60000 } }))
-mod.apply(ctx, { appearAfterMs: 2500, connections: 1, useSystemProxy: false })
-check('guard and prompt agree on fractional threshold', sections[1].text.includes('2.5 seconds')
-  && sections[1].text.includes('2500') && !sections[1].text.includes('short timeoutMs')
-  && guards[1]({ name: 'bash', arguments: { timeoutMs: 2501 } }).reason.includes('2.5'))
+const fractional = setup({ requireEstimate: true, appearAfterMs: 2500 })
+check('guard and prompt agree on fractional threshold', fractional.sections[0].text.includes('2.5 seconds')
+  && fractional.sections[0].text.includes('2500') && !fractional.sections[0].text.includes('short timeoutMs')
+  && fractional.guards[0]({ name: 'bash', arguments: { timeoutMs: 2501 } }).reason.includes('2.5'))
 let liveMs = 2500
-mod.apply(ctx, { appearAfterMs: { get: () => liveMs } })
+const live = setup({ requireEstimate: true, appearAfterMs: { get: () => liveMs } })
 const timed = { name: 'pwsh', arguments: { timeoutMs: 5000, description: 'Run tests' } }
-check('DSH volatile threshold applies to prompt and guard', sections[2].text.includes('2.5 seconds') && guards[2](timed)?.reason)
+check('DSH volatile threshold applies to prompt and guard', live.sections[0].text.includes('2.5 seconds') && live.guards[0](timed)?.reason)
 liveMs = 6000
-check('live threshold update reaches prompt and guard', sections[2].text.includes('6 seconds') && !guards[2](timed))
+check('live threshold update reaches prompt and guard', live.sections[0].text.includes('6 seconds') && !live.guards[0](timed))
 
 const dir = path.join(here, 'test-run', 'host-' + randomUUID())
 const args = { url: 'http://127.0.0.1/model?token=secret', path: 'weights.bin' }
 const exec = { signal: new AbortController().signal, agent: { id: 'session-1' }, callId: 'call-1', rootCallId: 'root-1' }
+const { ctx, tools: [download], commands: [command] } = setup({ connections: 1, useSystemProxy: false })
 const jobs = []
 const log = []
 let report
@@ -174,7 +159,6 @@ ctx.jobs.start = spec => {
 }
 const controller = new AbortController()
 ctx.workingDirectory.ensure = async () => { controller.abort(); return dir }
-const download = tools[1]
 const early = await download.execute(args, { ...exec, signal: controller.signal }).catch(error => error)
 check('abort during preparation starts no job', early.name === 'AbortError' && jobs.length === 0)
 
@@ -205,16 +189,12 @@ try {
   await download.execute({ ...args, path: 'cancel.bin' }, exec)
   jobs[4].cancel('stop')
   check('job cancellation settles as killed', (await jobs[4].done).status === 'killed')
-  let command
-  ctx.commands = { register(def) { command = def } }
-  mod.apply(ctx, { connections: 1, useSystemProxy: false })
-  const current = tools.at(-1)
-  const invalid = await current.execute({ ...args, sha256: 'bad' }, exec).catch(error => error)
+  const invalid = await download.execute({ ...args, sha256: 'bad' }, exec).catch(error => error)
   check('invalid digest rejected before starting a job', invalid.code === 'INVALID_ARGS' && jobs.length === 5)
   let finish
   globalThis.fetch = async () => new Response(new ReadableStream({ start(stream) { finish = () => stream.close() } }))
   const progress = new Promise(resolve => { report = line => { if (line.includes('1 conn')) resolve() } })
-  const started = await current.execute({ ...args, path: 'command.bin' }, exec)
+  const started = await download.execute({ ...args, path: 'command.bin' }, exec)
   await progress
   const invoke = (action, agent = exec.agent) => command.handler({ agent, rawInput: action + ' ' + started.jobId })
   check('other sessions cannot pause downloads', invoke('pause', { id: 'other' }).kind === 'error')

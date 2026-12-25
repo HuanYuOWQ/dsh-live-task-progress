@@ -13,7 +13,7 @@ English · [简体中文](README.md) · [Releases](https://github.com/HuanYuOWQ/
 1. Search **dsh-market** for `dsh-live-task-progress`, then install and enable it. Alternatively, download the `.tgz` package from [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) and install it from the DSH Plugins page.
 2. **Quit and restart DSH** to load both the download tool and the task panel.
 
-Version **0.2.0** has been tested on DSH 0.3.0-rc.4 with a Windows desktop profile. Other versions and platforms are untested.
+**v0.2.1** lets commands run without an ETA by default. If an existing profile explicitly sets `requireEstimate: true`, remove it or set it to `false` to use the new default.
 
 ## Reading the panel
 
@@ -49,7 +49,9 @@ Each task takes one row above the composer. Hover over truncated details to read
 - **Timers** use durations in job titles, descriptions or commands such as `wait 30 seconds` and `Start-Sleep -Milliseconds 30000`. Only jobs registered with DSH get a row. Model thinking and a standalone `job_output` call do not create one.
 - **Downloads** use the actual byte count. If the total is unknown, a supplied duration produces a bar marked **estimated**. Otherwise the bar is indeterminate and the byte count remains visible.
 
-By default, the plugin checks for a time estimate before running `pwsh` or `bash` with `timeoutMs` above `appearAfterMs` or `run_in_background: true`. If the estimate is missing or unreadable, it asks the agent to add one and retry. Pure waits are exempt. Set `requireEstimate` to `false` to disable this check.
+By default, a short hint suggests adding an ETA to long commands. A command with a 30-second timeout that finishes in two seconds runs immediately and never appears in the panel at the default threshold.
+
+Only explicit `requireEstimate: true` enables strict checks. In this mode, a `pwsh` or `bash` call with `timeoutMs` above `appearAfterMs` or `run_in_background: true` requires a valid ETA or a timed wait description. Otherwise the plugin rejects the call and asks the agent to retry.
 
 ### Parallel downloads and file handling
 
@@ -104,7 +106,17 @@ Override `config` on this plugin's row in the profile:
 | `stallAfterMs` | 15000 | Append `no data Ns` to the progress line after this long without new data; does not abort automatically. |
 | `proxy` | empty | Optional explicit HTTP(S) proxy, e.g. `http://127.0.0.1:7890`. Takes priority over environment variables and the system proxy. |
 | `useSystemProxy` | true | With no explicit or environment proxy, read the Windows system proxy (HTTP/HTTPS only; SOCKS/PAC are not supported). |
-| `requireEstimate` | true | Whether the Host guard enforces an estimate in long command descriptions; set to false to keep only the prompt convention without blocking. |
+| `requireEstimate` | false | Enforce strict ETA checks and explain the rule to the agent, overriding `suggestEstimate`. |
+| `suggestEstimate` | true | Suggest an ETA for long commands in the system prompt. Existing estimates still display when disabled. |
+| `enableDownload` | true | Register `download_file` and the `/tp-download` command. Shell progress and logs work independently. |
+
+**Panel only** — merge these settings into your existing `config` and fully restart DSH. This disables the ETA prompt, command guard and download tool. Set `enableDownload` to `true` to keep downloads available.
+
+```yaml
+requireEstimate: false
+suggestEstimate: false
+enableDownload: false
+```
 
 Environment-variable proxies are installed globally by the DSH launcher and reused by the download tool. The plugin only adds explicit configuration and the Windows system proxy. Explicit/system proxies use the plugin's `undici` (`ProxyAgent` plus its matching fetch) to establish a tunnel; loopback hostnames always connect directly. Progress text and model output never print proxy credentials.
 
