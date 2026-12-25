@@ -8,6 +8,14 @@ English · [简体中文](README.md) · [Releases](https://github.com/HuanYuOWQ/
 
 *This accelerated demo uses sample data. The meeting reminder illustrates a use case. You control when to pause and resume.*
 
+## DSH 0.2 compatibility
+
+DSH 0.3 core ships a `workingDirectory` service; 0.2 does not, which leaves this plugin's Host half `pending (waiting for service: workingDirectory)` and its `download_file` tool unregistered. The plugin ships compatibility handling so it also activates on DSH 0.2 (for example DSH Desktop 2.0.17, which bundles core `0.2.0-rc.2`), with no extra installation step:
+
+- **Host compatibility**: `cordis.patch.yml` registers an extra `working-directory-compat` row (`lib/working-directory-compat.js`), providing `ensure()` / `get()` over `session.header.cwd`. When a real `workingDirectory` service is already registered on DSH 0.3+, the row steps aside automatically.
+- **Client compatibility**: DSH 0.3 slots pass `useSessionAccess` to components; 0.2 does not, so the original component threw while rendering and was removed from its slot. The client treats a missing prop as “allowed”; behaviour on DSH 0.3+ is unchanged.
+- `engines.dsh` is relaxed to `>=0.2.0-rc.2`.
+
 ## Installation
 
 1. Search **dsh-market** for `dsh-live-task-progress`, then install and enable it. Alternatively, download the `.tgz` package from [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) and install it from the DSH Plugins page.
@@ -159,6 +167,7 @@ lib/transfer.js       checkpoints, checksum verification and pause controls
 lib/downloader.js     streaming download, Range segments, speed/ETA, retries, cancellation
 lib/proxy.js          explicit / environment / Windows system proxy selection
 lib/client.js         task panel above the composer (host-tool UI and wait/estimate parsing)
+lib/working-directory-compat.js  DSH 0.2 workingDirectory compatibility shim (skipped on 0.3+)
 locale/               plugin metadata
 cordis.patch.yml      plugin configuration defaults
 test/                 standalone tests
