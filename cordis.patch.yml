@@ -1,4 +1,7 @@
 - insert:
+    - id: working-directory-compat
+      name: ./lib/working-directory-compat.js
+      config: {}
     - id: task-progress
       name: dsh-live-task-progress
       config:

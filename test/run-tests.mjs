@@ -7,6 +7,7 @@ const files = [
   'test-downloader.mjs',
   'test-transfer.mjs',
   'test-client.mjs',
+  'test-working-directory-compat.mjs',
   'test-proxy.mjs',
   'test-proxy-runtime.mjs',
   'test-host.mjs',
