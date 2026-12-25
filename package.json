@@ -1,6 +1,6 @@
 {
   "name": "dsh-live-task-progress",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Live DSH task progress, ETA and output controls with resumable parallel downloads and optional SHA-256 verification.",
   "license": "MIT",
   "author": "HuanYuOWQ (https://github.com/HuanYuOWQ)",

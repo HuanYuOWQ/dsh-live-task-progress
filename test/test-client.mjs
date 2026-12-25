@@ -39,6 +39,29 @@ const internals = mod.__test
 check('module exposes inject list', Array.isArray(mod.inject) && ['slots', 'jobs', 'sessions', 'locale'].every(name => mod.inject.includes(name)))
 check('zh and en dictionaries have identical keys', JSON.stringify(Object.keys(internals.zh)) === JSON.stringify(Object.keys(internals.en)))
 
+const { reconcileRows } = internals
+const itemA = { key: 'job-a' }
+const itemB = { key: 'job-b' }
+const panel = { key: 'tp-output-b' }
+const initial = reconcileRows([], [itemA, itemB, panel], false)
+check('motion: a new row is live', initial.length === 3 && initial.every(row => !row.leaving))
+const partial = reconcileRows(initial, [itemB, panel], false)
+check('motion: a departing row holds its position and last content',
+  partial[0].leaving && partial[0].item === itemA && partial[1].item === itemB && !partial[1].leaving)
+const latestB = { key: 'job-b', detail: 'updated' }
+const refreshed = reconcileRows(partial, [latestB, panel], false)
+check('motion: progress updates preserve the exit timer and refresh the live row',
+  refreshed[0] === partial[0] && refreshed[1].item === latestB)
+const closing = reconcileRows(refreshed, [], false)
+check('motion: last task and open output leave together', closing.length === 3 && closing.every(row => row.leaving)
+  && closing[1].item === latestB && closing[2].item === panel)
+const back = reconcileRows(closing, [itemB], false)
+check('motion: reappearing job cancels exit without duplicate or stale removal',
+  back.filter(row => row.key === itemB.key).length === 1
+  && back.some(row => !row.leaving && row.item === itemB) && !back.includes(closing[1]))
+check('motion: reduced motion immediately discards exits', reconcileRows(closing, [], true).length === 0)
+check('motion: empty dock retains nothing', reconcileRows([], [], false).length === 0)
+
 const estimateCases = [
   ['Install deps (预计约 2 分钟)', 120],
   ['Build (ETA ~90s)', 90],

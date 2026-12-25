@@ -15,7 +15,9 @@
 1. 在 **dsh-market** 搜索 `dsh-live-task-progress`，点击「安装」并启用。也可以在 [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) 下载 `.tgz` 安装包，在 DSH 插件页安装。
 2. **完全退出并重新启动 DSH**，让下载工具和任务面板都生效。
 
-**v0.2.1** 默认允许没有预计耗时的命令直接运行。升级前若在配置中明确写过 `requireEstimate: true`，请删除该项或改为 `false` 以使用新默认值。
+**v0.2.2** 为任务行和日志面板加入进出动画。任务达到显示时长后平滑展开，结束时淡出并收起，其他任务会随之移动。退场期间操作按钮立即停用。开启系统的「减少动态效果」后会直接显示和隐藏。
+
+沿用 v0.2.1 的默认设置，命令没有预计耗时也能直接运行。旧配置若明确写过 `requireEstimate: true`，请删除该项或改为 `false` 以使用新默认值。
 
 ## 怎么看进度
 

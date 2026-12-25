@@ -13,7 +13,9 @@ English · [简体中文](README.md) · [Releases](https://github.com/HuanYuOWQ/
 1. Search **dsh-market** for `dsh-live-task-progress`, then install and enable it. Alternatively, download the `.tgz` package from [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) and install it from the DSH Plugins page.
 2. **Quit and restart DSH** to load both the download tool and the task panel.
 
-**v0.2.1** lets commands run without an ETA by default. If an existing profile explicitly sets `requireEstimate: true`, remove it or set it to `false` to use the new default.
+**v0.2.2** adds smooth transitions to task rows and live logs. Rows expand after the display delay, then fade and collapse when the task ends. Other rows move into place. Controls become inactive as soon as a row starts closing. The system's reduced motion preference disables these transitions.
+
+As in v0.2.1, commands run without an ETA by default. If an existing profile explicitly sets `requireEstimate: true`, remove it or set it to `false` to use the new default.
 
 ## Reading the panel
 
