@@ -10,23 +10,28 @@
 
 *演示使用示例数据并加快了播放速度。会议提醒用于说明场景，暂停和继续由用户手动操作。*
 
-## DSH 0.2 兼容
-
-DSH 0.3 起内核提供 `workingDirectory` 服务，0.2 没有，插件在该环境下会停在 `pending (waiting for service: workingDirectory)` 而不注册 `download_file`。本项目内置了兼容处理，因此在 DSH 0.2（例如 DSH Desktop 2.0.17，内置内核 `0.2.0-rc.2`）上也能正常激活，无需额外安装步骤：
-
-下载工具优先使用内核的目录服务。旧版只在本插件内读取会话的固定工作目录，不注册全局服务。
-
-
 ## 安装
 
 1. 在 **dsh-market** 搜索 `dsh-live-task-progress`，点击「安装」并启用。也可以在 [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) 下载 `.tgz` 安装包，在 DSH 插件页安装。
 2. **完全退出并重新启动 DSH**，让下载工具和任务面板都生效。
 
-**v0.2.2** 为任务行和日志面板加入进出动画。任务达到显示时长后平滑展开，结束时淡出并收起，其他任务会随之移动。退场期间操作按钮立即停用。开启系统的「减少动态效果」后会直接显示和隐藏。
+## v0.2.5 · 进度设置
 
-沿用 v0.2.1 的默认设置，命令没有预计耗时也能直接运行。旧配置若明确写过 `requireEstimate: true`，请删除该项或改为 `false` 以使用新默认值。
+在「插件 → 任务进度条」点击 **进度设置**，也可以直接在详情页的配置区操作。
 
-兼容 **DSH 0.4.0-alpha.1**：从带键的 Chat 节点和 `JobView.description` 读取工具调用的命令描述、预计耗时与等待状态。DSH 0.4 的前台 shell 任务在转入后台前不会出现在 `job.list`，插件会先用运行中的工具调用显示一条只读进度；任务转入后台后由真实任务行接管，并恢复查看、停止等控制。旧版 DSH 的 legacy Chat 结构仍保留回退。
+- **显示与日志** 可设置显示延迟、最多显示 1–6 个任务、紧凑模式和打开日志时是否自动跟随。
+- **动画** 可选柔和、轻快或关闭，进度高光可单独关闭。点击「收起示例」和「展开示例」预览。系统减少动态效果的设置优先。
+- 调整即时生效，保存在当前客户端的本地存储。点「恢复默认」后，延迟重新跟随 Host 的 `appearAfterMs`。这些显示设置不会改变命令或下载策略。
+
+默认允许不填 ETA 的命令。若旧配置中有 `requireEstimate: true`，删除该项或改为 `false` 即可恢复默认行为。
+
+### DSH Go
+
+在支持 [原生插件桥](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/plugins/hosts.md) 的 Host 安装本插件，在手机当前会话的原生任务面板查看后台任务、计时和下载进度。点击可控下载行暂停或继续。运行时状态条显示任务数和下载百分比，部分界面会在回复期间隐藏状态条。仅显示该会话名下的任务，不发送命令原文、保存路径和日志。没有原生桥的中继连接不显示这些入口。
+
+### 兼容性
+
+支持 DSH 0.2.0-rc.2、0.3.0-rc.2 和 0.4.0-alpha.1 起各自版本范围内的内核。0.2 下载使用固定会话目录，兼容逻辑只在本插件内生效。0.4 的前台命令先显示只读进度，转入后台后由真实任务行接管。
 
 ## 怎么看进度
 
@@ -170,7 +175,8 @@ lib/transfer.js        断点检查、完整性验证与暂停控制
 lib/downloader.js      流式下载、Range 分段、速度/ETA、重试、取消
 lib/proxy.js           显式/环境/Windows 系统代理选择
 lib/client.js          输入框上方任务面板（Host 工具 UI 与 wait/估算解析）
-lib/working-directory-compat.js  DSH 0.2 的 workingDirectory 兼容 shim（0.3+ 自动跳过）
+lib/working-directory-compat.js  旧版会话目录兼容
+lib/dsh-go.js          手机原生状态条和面板
 locale/                插件元数据
 cordis.patch.yml       插件配置默认值
 test/                  可独立运行的测试

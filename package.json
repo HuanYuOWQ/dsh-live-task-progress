@@ -1,6 +1,6 @@
 {
   "name": "dsh-live-task-progress",
-  "version": "0.2.2",
+  "version": "0.2.5",
   "description": "Live DSH task progress, ETA and output controls with resumable parallel downloads and optional SHA-256 verification.",
   "license": "MIT",
   "author": "HuanYuOWQ (https://github.com/HuanYuOWQ)",
@@ -35,6 +35,7 @@
   "files": [
     "lib/index.js",
     "lib/host.js",
+    "lib/dsh-go.js",
     "lib/downloader.js",
     "lib/transfer.js",
     "lib/proxy.js",
@@ -71,6 +72,36 @@
         "@deepseek-ai/dsh-api-job-controller",
         "@deepseek-ai/dsh-api-session-controller",
         "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  },
+  "dshGo": {
+    "v": 1,
+    "title": {
+      "zh": "任务进度",
+      "en": "Task progress"
+    },
+    "icon": "job",
+    "contributes": {
+      "composer.strip": [
+        {
+          "id": "live",
+          "icon": "running",
+          "panel": "tasks"
+        }
+      ],
+      "panels": [
+        {
+          "id": "tasks",
+          "title": {
+            "zh": "任务进度",
+            "en": "Task progress"
+          },
+          "icon": "job",
+          "placement": [
+            "session.tab"
+          ]
+        }
       ]
     }
   }

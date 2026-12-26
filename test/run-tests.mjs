@@ -11,6 +11,7 @@ const files = [
   'test-proxy.mjs',
   'test-proxy-runtime.mjs',
   'test-host.mjs',
+  'test-mobile.mjs',
 ]
 let failed = 0
 for (const file of files) {

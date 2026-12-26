@@ -8,23 +8,28 @@ English · [简体中文](README.md) · [Releases](https://github.com/HuanYuOWQ/
 
 *This accelerated demo uses sample data. The meeting reminder illustrates a use case. You control when to pause and resume.*
 
-## DSH 0.2 compatibility
-
-DSH 0.3 core ships a `workingDirectory` service; 0.2 does not, which leaves this plugin's Host half `pending (waiting for service: workingDirectory)` and its `download_file` tool unregistered. The plugin ships compatibility handling so it also activates on DSH 0.2 (for example DSH Desktop 2.0.17, which bundles core `0.2.0-rc.2`), with no extra installation step:
-
-Downloads use the core directory service when available. On older hosts the plugin reads the fixed session directory without registering a global service.
-
-
 ## Installation
 
 1. Search **dsh-market** for `dsh-live-task-progress`, then install and enable it. Alternatively, download the `.tgz` package from [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) and install it from the DSH Plugins page.
 2. **Quit and restart DSH** to load both the download tool and the task panel.
 
-**v0.2.2** adds smooth transitions to task rows and live logs. Rows expand after the display delay, then fade and collapse when the task ends. Other rows move into place. Controls become inactive as soon as a row starts closing. The system's reduced motion preference disables these transitions.
+## v0.2.5 · Progress settings
 
-As in v0.2.1, commands run without an ETA by default. If an existing profile explicitly sets `requireEstimate: true`, remove it or set it to `false` to use the new default.
+Open **Plugins → Task progress → Progress settings** or scroll to the controls on the plugin page.
 
-Compatible with **DSH 0.4.0-alpha.1**: command descriptions, time estimates and wait state come from the keyed Chat nodes and `JobView.description`. DSH 0.4 keeps a foreground shell call out of `job.list` until it moves to the background. The plugin first shows that running tool call as a read-only progress row; once the job is promoted, its real row takes over with View, Stop and the other controls. The legacy Chat shape remains available as a fallback for older DSH versions.
+- **Display & logs** controls the delay, number of visible tasks (1–6), compact layout and automatic following when opening logs.
+- **Motion** offers Smooth, Quick or Off and an independent progress highlight. Hide and show the sample to preview transitions. System reduced motion takes priority.
+- Changes apply immediately and persist in local storage on this client. Reset defaults to follow the host's `appearAfterMs` again. Display preferences do not change command or download policy.
+
+Commands can omit ETA by default. Remove any old `requireEstimate: true` setting or set it to `false` to use this default.
+
+### DSH Go
+
+Install on a host with the [native bridge](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/plugins/en/hosts.md). The native session panel shows background jobs, elapsed times and download progress. Tap a controllable download to pause or resume. The composer strip shows the count and download percentage and may hide during replies. Only session-owned jobs are shown. Commands, paths and logs are omitted. Relay connections without a bridge do not show these surfaces.
+
+### Compatibility
+
+The supported DSH lines start at 0.2.0-rc.2, 0.3.0-rc.2 and 0.4.0-alpha.1 respectively. Older hosts use a plugin-local fallback for the fixed session directory. On 0.4 a read-only foreground command row gives way to a controllable row when the job moves to the background.
 
 ## Reading the panel
 
@@ -168,7 +173,8 @@ lib/transfer.js       checkpoints, checksum verification and pause controls
 lib/downloader.js     streaming download, Range segments, speed/ETA, retries, cancellation
 lib/proxy.js          explicit / environment / Windows system proxy selection
 lib/client.js         task panel above the composer (host-tool UI and wait/estimate parsing)
-lib/working-directory-compat.js  DSH 0.2 workingDirectory compatibility shim (skipped on 0.3+)
+lib/working-directory-compat.js  Legacy session directory fallback
+lib/dsh-go.js          Native mobile strip and panel
 locale/               plugin metadata
 cordis.patch.yml      plugin configuration defaults
 test/                 standalone tests

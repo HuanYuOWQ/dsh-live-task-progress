@@ -321,7 +321,19 @@ const ctx = {
 }
 mod.apply(ctx, { appearAfterMs: appearRef })
 check('apply registers the locale namespace', locales.length === 1 && locales[0].namespace === 'taskProgress' && locales[0].dicts.zh && locales[0].dicts.en)
-check('apply registers the input dock entry', slots.length === 1 && slots[0].options.name === 'conversation.input.dock' && slots[0].options.id === 'task-progress' && slots[0].options.order === -10)
+check('apply registers the input dock entry', slots.length === 3 && slots[0].options.name === 'conversation.input.dock' && slots[0].options.id === 'task-progress' && slots[0].options.order === -10)
+check('plugin detail page registers its bundle settings', slots[2]?.options.name === 'plugins.bundle.config'
+  && slots[2]?.options.key === 'dsh-live-task-progress' && typeof slots[2].component === 'function')
+check('shortcut and settings use the same mounted target only on our bundle',
+  slots[1].options.name === 'plugins.detail.actions'
+  && slots[1].options.inject().target === slots[2].options.inject().target
+  && slots[1].component({ subject: { kind: 'bundle', pkg: { name: 'another', enabled: true } } }) === null)
+const defaults = internals.preferences({ limit: 999, delay: -1, motion: 'unknown', follow: null })
+check('malformed client preferences restore host threshold and safe defaults',
+  defaults.limit === 4 && defaults.delay === null && defaults.motion === 'fluid' && defaults.follow)
+const fast = internals.preferences({ limit: 1, delay: 0, motion: 'off', compact: true, follow: false, highlight: false })
+check('instant display and explicit opt-outs survive normalization',
+  fast.limit === 1 && fast.delay === 0 && fast.motion === 'off' && fast.compact && !fast.follow && !fast.highlight)
 const injected = slots[0].options.inject()
 let sent
 ctx.sessions.using = async (sessionId, _source, run) => run({ binding: { session: {
