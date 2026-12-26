@@ -1,6 +1,6 @@
 {
   "name": "dsh-live-task-progress",
-  "version": "0.2.5",
+  "version": "0.3.0",
   "description": "Live DSH task progress, ETA and output controls with resumable parallel downloads and optional SHA-256 verification.",
   "license": "MIT",
   "author": "HuanYuOWQ (https://github.com/HuanYuOWQ)",
@@ -38,6 +38,9 @@
     "lib/dsh-go.js",
     "lib/downloader.js",
     "lib/transfer.js",
+    "lib/scheduler.js",
+    "lib/taskbar.js",
+    "lib/taskbar.ps1",
     "lib/proxy.js",
     "lib/client.js",
     "lib/working-directory-compat.js",

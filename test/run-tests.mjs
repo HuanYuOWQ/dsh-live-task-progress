@@ -6,6 +6,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const files = [
   'test-downloader.mjs',
   'test-transfer.mjs',
+  'test-scheduler.mjs',
   'test-client.mjs',
   'test-working-directory-compat.mjs',
   'test-proxy.mjs',

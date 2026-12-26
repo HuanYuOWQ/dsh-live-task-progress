@@ -186,6 +186,14 @@ async function diskOf(out) {
   check('multi: .part moved away', await stat(out.partPath).then(() => false, () => true))
 }
 
+// All ranges share one speed budget, including the fallback single stream.
+for (const [route, count] of [['/ranges', 4], ['/norange', 1]]) {
+  const start = performance.now()
+  const out = await runDownload('limited-' + count, route, { connections: count, downloadLimitKiBps: 6144 })
+  check('pacing: ' + count + ' workers share a 6 MiB/s budget', performance.now() - start >= 950 &&
+    out.result?.connections === count && (await diskOf(out)).equals(big))
+}
+
 // 2. Server that ignores Range falls back to one connection, reusing the probe response.
 {
   const out = await runDownload('norange', '/norange', { connections: 8 })

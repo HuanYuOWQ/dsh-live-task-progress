@@ -199,9 +199,39 @@ try {
   const invoke = (action, agent = exec.agent) => command.handler({ agent, rawInput: action + ' ' + started.jobId })
   check('other sessions cannot pause downloads', invoke('pause', { id: 'other' }).kind === 'error')
   check('owner can pause and resume', invoke('pause').kind === 'success' && invoke('resume').kind === 'success')
+  const batch = (rawInput, agent = exec.agent) => command.handler({ agent, rawInput })
+  check('bulk actions are owner-scoped and reject extra args', batch('pause-all', { id: 'other' }).text === 'pause-all: 0' &&
+    batch('pause-all download-1').kind === 'error' && batch('pause-all').text === 'pause-all: 1' &&
+    batch('resume-all').text === 'resume-all: 1')
   finish()
   await jobs[5].done
   check('completed job control removed', invoke('pause').kind === 'error')
+
+  const limited = setup({ connections: 1, maxActiveDownloads: 1, useSystemProxy: false })
+  limited.ctx.workingDirectory.ensure = async () => dir
+  limited.ctx.jobs.start = ctx.jobs.start
+  let requests = 0, queued = 0, unlock
+  report = line => { if (line === 'Queued') queued++ }
+  globalThis.fetch = async () => {
+    if (++requests === 1) await new Promise(resolve => { unlock = resolve })
+    return new Response('hello')
+  }
+  const next = async path => {
+    const { jobId } = await limited.tools[0].execute({ ...args, path }, exec)
+    return jobs[Number(jobId) - 1]
+  }
+  const active = await next('active.bin')
+  const cancelled = await next('cancel.bin')
+  const last = await next('last.bin')
+  check('queued jobs wait before fetch', queued === 2 && requests === 1)
+  const conflictPart = await next('last.bin.part')
+  check('queue protects sidecars', (await conflictPart.done).status === 'failed')
+  cancelled.cancel()
+  check('cancel queued job without creating a partial', (await cancelled.done).status === 'killed' &&
+    !await stat(path.join(dir, 'cancel.bin.part')).catch(() => undefined))
+  unlock()
+  check('queue drains and skips cancelled jobs', (await active.done).status === 'completed' &&
+    (await last.done).status === 'completed' && requests === 2)
 } finally {
   globalThis.fetch = originalFetch
 }

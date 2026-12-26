@@ -7,9 +7,11 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const clientPath = path.join(here, '..', 'lib', 'client.js')
 const source = readFileSync(clientPath, 'utf8')
 
+const storage = new Map()
 let registration
 vm.runInNewContext(source, {
   window: {
+    localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     __ModuleLoader__: {
       load(value) {
         registration = value
@@ -250,6 +252,8 @@ check('settled foreground call disappears even with a stale start',
 
 const downloadJob = { id: 'download-1', kind: 'download', label: 'model.bin', status: 'running', startedAt: now - 20000, progress: '42% · 12.8/20.7 MB · 8.4 MB/s · ETA 0:06 · 8 conn' }
 const downloadView = internals.buildView(downloadJob, undefined, now, t)
+const queueView = internals.buildView({ ...downloadJob, progress: 'Queued' }, undefined, now, t)
+check('queued jobs have no moving transfer bar', queueView.variant === 'queued' && queueView.detail === '排队中 · 0:20')
 const pausedView = internals.buildView({ ...downloadJob, progress: 'Paused · 42% · 42 MB/100 MB · 0 B/s · 2 conn · no data 30s' }, undefined, now, t)
 check('paused downloads show measured bytes without a stale stall warning', pausedView.tone === 'normal'
   && pausedView.fill === 0.42 && pausedView.detail === '已暂停 · 42% · 42 MB/100 MB')
@@ -343,6 +347,58 @@ await injected.controlDownload('session-1', 'download-1', 'pause')
 check('pause goes through the owning session command', sent.sessionId === 'session-1' && sent.line === '/tp-download pause download-1')
 check('injected appearAfterMs source is the synced config field', injected.hooks.appearAfterMs === appearRef)
 check('injected functions exist', ['watchRows', 'observe', 'kill', 'steer'].every(name => typeof injected[name] === 'function'))
+
+
+const { terminalProgress, historyKey, rememberJob, samplesFor, predict, settledView, outcome } = internals
+for (const [command, line, expected] of [
+  ['git clone', 'Receiving objects: 10% (1/10)\r\x1b[32mReceiving objects: 30% (3/10)\x1b[0m', 30],
+  ['git fetch', 'remote: Compressing objects: 100% (45/45), done.\rResolving deltas: 12% (3/25)', 12],
+  ['python train.py', 'Epoch:  25%|██     | 1/4 [00:12<00:36, 12.0s/it]', 25],
+  ['pnpm build', 'Building modules 7/36', 19],
+  ['cmd', '进度：29/100', 29],
+  ['cargo build', 'Building [==>     ] 12/20: app', 60],
+  ['pytest', 'tests/a.py .... [  4%]', 4],
+  ['pip install', '━━━━ 2.5/5.0 MB 2.3 MB/s', 50],
+  ['docker pull', '42: Downloading [===>  ] 10MB/40MB', 25],
+  ['curl -O', ' 25  100M  25  25M  0 0  111k  0  0:01:00  0:00:15  0:00:45  120k', 25],
+  ['curl -#', '###   12.5%', 12.5],
+  ['wget', 'file 56%[======>  ]', 56],
+  ['7z x', '  37% 42 - file', 37],
+  ['ffmpeg', 'Duration: 00:10:00.00\nframe=50 fps=30 time=00:02:30.00 bitrate=100', 25],
+  ['ffmpeg', 'Duration: 00:00:10\nout_time=00:00:07.0\nspeed=1x\nprogress=continue', 70],
+  ['ffmpeg', 'frame=50 time=00:00:09', undefined],
+  ['pytest', 'Coverage 98%', undefined],
+  ['bash', 'Tests 1/2/2024', undefined],
+  ['pwsh', 'Progress 200/100', undefined],
+  ['pwsh', 'progress 0/0', undefined],
+  ['git', 'Receiving objects: 90% (1/10)', undefined],
+  ['pip', '1 MB / 2 GB', undefined],
+  ['pip', 'Downloading 22%\nERROR: interrupted', undefined],
+  ['build', 'Building 100%\nStarting server', undefined],
+  ['bash', 'a password 44% and disk 80%', undefined],
+]) check('terminal ' + command + ' ' + line.slice(-22).trim(), terminalProgress(line, command)?.percent === expected)
+check('defaults: phase detection and graph on, learning opt-in, automatic coexistence',
+  defaults.detect && defaults.graph && !defaults.learn && defaults.timeline === 'auto')
+const off = internals.preferences({ detect: false, graph: false, timeline: 'normal', learn: true })
+check('source preferences persist', !off.detect && !off.graph && off.learn && off.timeline === 'normal')
+const sample = { label: 'pnpm test', kind: 'pwsh', status: 'completed', finishedAt: Date.now() }
+check('no args or unrecognized command recorded', !historyKey({ ...sample, label: 'pnpm test --token=secret' }) &&
+  !historyKey({ ...sample, label: 'git clone secret' }) && !historyKey({ ...sample, synthetic: true }))
+for (const [i, duration] of [5000, 6000, 5500].entries()) {
+  const job = { ...sample, finishedAt: sample.finishedAt - i, startedAt: sample.finishedAt - i - duration }
+  rememberJob(job)
+  rememberJob(job)
+}
+rememberJob({ ...sample, exitCode: 1, finishedAt: sample.finishedAt - 50, startedAt: sample.finishedAt - 10000 })
+const samples = samplesFor('pnpm test')
+check('medians ignore duplicate completions and nonzero exits', samples.length === 3 && predict(samples) === 6)
+check('sparse and noisy samples suppressed', !predict(samples.slice(1)) && !predict([...samples, [1, 99999]]))
+check('nonzero shell exit is a failure', outcome({ ...sample, exitCode: 2 }) === 'failed')
+for (const status of ['completed', 'failed', 'killed']) {
+  const row = settledView({ estimated: true, fill: .4, canSkip: true }, status, key => key)
+  check('terminal view ' + status, row.fill === Number(status === 'completed') &&
+    row.detail === 'status.' + status && !row.canSkip && !row.estimated && row.synthetic)
+}
 
 const failed = results.filter(result => !result.ok)
 console.log(`\n${results.length - failed.length}/${results.length} checks passed`)

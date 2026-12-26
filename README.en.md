@@ -13,7 +13,16 @@ English · [简体中文](README.md) · [Releases](https://github.com/HuanYuOWQ/
 1. Search **dsh-market** for `dsh-live-task-progress`, then install and enable it. Alternatively, download the `.tgz` package from [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) and install it from the DSH Plugins page.
 2. **Quit and restart DSH** to load both the download tool and the task panel.
 
-## v0.2.5 · Progress settings
+## v0.3.0 · Terminal progress and Timeline
+
+When a command prints `Building modules 7/36`, the strip shows **Building modules · 19% · 7/36**. Each percentage describes a single phase. A brief final state distinguishes success, failure and cancellation after the job exits.
+
+- **Progress settings → Sources → Timeline layout** defaults to Auto. With an official task tree in this conversation, rows tighten and estimated bars disappear. Timing text, measured bars and actions remain visible. Choose Always compact or Full layout to override this behavior.
+- **Detect terminal progress** observes visible DSH shell jobs. It recognizes specific Git, tqdm, Cargo, pytest, pip, Docker, curl, wget, 7-Zip and build counters. FFmpeg needs both input duration and current time in the available log. Trimming, speed changes or multiple inputs may skew the result. Unknown formats, truncated logs and foreground placeholders fall back to estimates or elapsed time.
+- **Local runtime estimates** are opt-in. The client stores up to nine finish times and durations per fixed command such as `pnpm test`, `npm run build` or `cargo check` across projects. Only successful visible jobs count. Paths, extra arguments and logs are excluded. The median fills a missing estimate after three samples within 30 days if every duration is between half and twice the median. Select **Clear timings** to delete samples.
+- **Download speed graph** shows up to 32 speed samples and hides on narrow screens. Configure parallel downloads, rate limits and optional Windows taskbar progress on the host.
+
+## Progress settings
 
 Open **Plugins → Task progress → Progress settings** or scroll to the controls on the plugin page.
 
@@ -25,7 +34,7 @@ Commands can omit ETA by default. Remove any old `requireEstimate: true` setting
 
 ### DSH Go
 
-Install on a host with the [native bridge](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/plugins/en/hosts.md). The native session panel shows background jobs, elapsed times and download progress. Tap a controllable download to pause or resume. The composer strip shows the count and download percentage and may hide during replies. Only session-owned jobs are shown. Commands, paths and logs are omitted. Relay connections without a bridge do not show these surfaces.
+Install on a host with the [native bridge](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/plugins/en/hosts.md). The native session panel shows background jobs, elapsed times and download progress. Tap a controllable download to pause or resume. Two or more eligible downloads in one session enable the matching bulk action. Commands include `/tp-download pause-all` and `/tp-download resume-all`. The composer strip shows the count and download percentage and may hide during replies. Only session-owned jobs are shown. Commands, paths and logs are omitted. Relay connections without a bridge do not show these surfaces.
 
 ### Compatibility
 
@@ -61,7 +70,7 @@ Each task takes one row above the composer. Hover over truncated details to read
 
 ### How progress is calculated
 
-- **Commands** use the time estimate in `description`, such as `Build project (ETA ~90s)`. The striped bar shows when the command runs past its estimate. Without an estimate the panel shows elapsed time and an indeterminate bar.
+- **Commands** prefer a recognized phase. Otherwise they use the time estimate in `description`, such as `Build project (ETA ~90s)`. The striped bar shows when the command runs past its estimate. Without an estimate the panel shows elapsed time and an indeterminate bar.
 - **Timers** use durations in job titles, descriptions or commands such as `wait 30 seconds` and `Start-Sleep -Milliseconds 30000`. Only jobs registered with DSH get a row. Model thinking and a standalone `job_output` call do not create one.
 - **Downloads** use the actual byte count. If the total is unknown, a supplied duration produces a bar marked **estimated**. Otherwise the bar is indeterminate and the byte count remains visible.
 
@@ -117,6 +126,9 @@ Override `config` on this plugin's row in the profile:
 | Field | Default | Description |
 |---|---:|---|
 | `appearAfterMs` | 10000 | How long a task must run before it appears above the composer; synced to the browser, so changes apply immediately. |
+| `maxActiveDownloads` | 0 | Concurrent files per plugin instance. A positive integer enables FIFO queueing. Paused files keep their slots. Queued files can be stopped. |
+| `downloadLimitKiBps` | 0 | Positive integer write rate per file in KiB/s shared by all ranges. Zero disables pacing. Network buffering can cause short bursts. |
+| `windowsTaskbar` | false | Windows desktop only. Aggregate active downloads by byte count, showing indeterminate progress for unknown sizes. The first download starts the bundled PowerShell helper for the Harness main window. It takes numeric samples only, prefers PowerShell 7 and skips progress if blocked by policy. |
 | `connections` | 32 | Default parallel connections, 1–256; the actual count is also limited by file size (about 256 KiB minimum per segment) and server capabilities. |
 | `connectTimeoutMs` | 30000 | Timeout waiting for response headers; on expiry that request fails (each segment is timed separately). |
 | `stallAfterMs` | 15000 | Append `no data Ns` to the progress line after this long without new data; does not abort automatically. |
@@ -168,6 +180,8 @@ Development notes:
 ## Layout
 
 ```text
+lib/scheduler.js      Download queue and shared pacing
+lib/taskbar.js / .ps1 Optional Windows desktop integration
 lib/host.js           download_file tool, DSH job registration, prompt convention
 lib/transfer.js       checkpoints, checksum verification and pause controls
 lib/downloader.js     streaming download, Range segments, speed/ETA, retries, cancellation

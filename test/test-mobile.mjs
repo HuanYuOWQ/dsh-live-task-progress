@@ -46,6 +46,21 @@ entry.control.paused = true
 mock.timers.tick(1000)
 assert.equal(data.items[0].trailing, 'Resume')
 assert.equal(tap(scope, data.items[0].action.args).args, 'resume download-42')
+const two = { ...job, id: 'download-43', progress: 'Queued' }
+jobs.list = () => [job, two]
+transfers.set(two.id, { ...entry, active: false })
+mock.timers.tick(1000)
+assert.equal(data.items[0].subtitle, 'Queued')
+assert.equal(data.items[0].action, undefined)
+transfers.get(two.id).active = true
+two.progress = 'Paused · 5%'
+mock.timers.tick(1000)
+const batch = data.items.at(-1).action
+assert.equal(batch.id, 'batch')
+assert.equal(panel.actions.batch(scope, { value: batch.args }).args, 'resume-all')
+assert.equal(panel.actions.batch({ sessionId: 'other' }, { value: batch.args }).type, 'refresh')
+assert.equal(panel.actions.batch(scope, { value: { action: 'remove-all' } }).type, 'refresh')
+two.status = 'completed'
 transfers.clear()
 assert.equal(tap(scope, args).type, 'refresh')
 job.status = 'completed'
@@ -59,4 +74,4 @@ panel.data({}, value => { data = value }, { locale: 'zh' })()
 mock.timers.tick(4000)
 assert.equal(reads, before)
 mock.timers.reset()
-console.log('12/12 checks passed')
+console.log('18/18 checks passed')
