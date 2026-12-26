@@ -39,6 +39,7 @@
     "lib/transfer.js",
     "lib/proxy.js",
     "lib/client.js",
+    "lib/working-directory-compat.js",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
@@ -56,7 +57,7 @@
     "@deepseek-ai/schemastery": "^3.20.0"
   },
   "engines": {
-    "dsh": "^0.3.0-rc.2"
+    "dsh": "^0.2.0-rc.2 || ^0.3.0-rc.2"
   },
   "dsh": {
     "bundle": {

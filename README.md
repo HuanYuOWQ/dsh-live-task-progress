@@ -10,6 +10,13 @@
 
 *演示使用示例数据并加快了播放速度。会议提醒用于说明场景，暂停和继续由用户手动操作。*
 
+## DSH 0.2 兼容
+
+DSH 0.3 起内核提供 `workingDirectory` 服务，0.2 没有，插件在该环境下会停在 `pending (waiting for service: workingDirectory)` 而不注册 `download_file`。本项目内置了兼容处理，因此在 DSH 0.2（例如 DSH Desktop 2.0.17，内置内核 `0.2.0-rc.2`）上也能正常激活，无需额外安装步骤：
+
+下载工具优先使用内核的目录服务。旧版只在本插件内读取会话的固定工作目录，不注册全局服务。
+
+
 ## 安装
 
 1. 在 **dsh-market** 搜索 `dsh-live-task-progress`，点击「安装」并启用。也可以在 [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) 下载 `.tgz` 安装包，在 DSH 插件页安装。
@@ -161,6 +168,7 @@ lib/transfer.js        断点检查、完整性验证与暂停控制
 lib/downloader.js      流式下载、Range 分段、速度/ETA、重试、取消
 lib/proxy.js           显式/环境/Windows 系统代理选择
 lib/client.js          输入框上方任务面板（Host 工具 UI 与 wait/估算解析）
+lib/working-directory-compat.js  DSH 0.2 的 workingDirectory 兼容 shim（0.3+ 自动跳过）
 locale/                插件元数据
 cordis.patch.yml       插件配置默认值
 test/                  可独立运行的测试
