@@ -163,6 +163,91 @@ check('lookup: ambiguous commands get no invented estimate', internals.buildLook
 check('lookup: partial id does not match', internals.buildLookup([{ ...backgroundJob, id: 'pwsh-' }],
   [], [promoted]).get('pwsh-').description === undefined)
 
+// DSH 0.4 ChatSnapshot: keyed tool-call nodes with the call tree under data.root.
+const foregroundStart = {
+  callId: 'call-fg', name: 'pwsh', phase: 'start', time: now - 25000,
+  args: argsOf({ command: 'npm run build', description: 'Build project (预计约 2 分钟)' }),
+}
+const backgroundStart = {
+  callId: 'call-bg', name: 'pwsh', phase: 'start', time: now - 1000,
+  args: argsOf({ command: 'npm test', description: 'Run tests (预计约 45 秒)', run_in_background: true }),
+}
+const completedTool = {
+  kind: 'tool-result', callId: 'call-done', name: 'pwsh',
+  args: argsOf({ command: 'npm test', description: 'Original ETA 180s' }),
+  content: [{ type: 'text', text: 'started background job pwsh-2' }], subCalls: [],
+}
+const nestedTool = {
+  kind: 'tool-result', callId: 'call-child', name: 'pwsh',
+  args: argsOf({ command: 'npm run child', description: 'Child build (ETA ~30s)' }),
+  content: [{ type: 'text', text: 'done' }], subCalls: [],
+}
+const parentTool = { kind: 'tool-result', callId: 'call-parent', name: 'run_code', args: argsOf({}), content: [], subCalls: [nestedTool] }
+const modernSnapshot = {
+  // These legacy arrays must be ignored while the modern node store is present.
+  legacy: { runningCalls: [{ name: 'pwsh', phase: 'start', args: argsOf({ command: 'stale', description: 'Stale ETA 999s' }) }], nodes: [] },
+  nodes: {
+    values: () => [
+      { kind: 'assistant', data: {} },
+      { kind: 'tool-call', data: { root: foregroundStart } },
+      { kind: 'tool-call', data: { root: backgroundStart } },
+      { kind: 'tool-call', data: { root: completedTool } },
+      { kind: 'tool-call', data: { root: parentTool } },
+      { kind: 'tool-call', data: { root: foregroundStart } },
+    ],
+  },
+}
+const activity = internals.readChatActivity(modernSnapshot.nodes.values())
+check('DSH 0.4 chat: reads keyed tool-call nodes instead of legacy arrays',
+  activity.modern && activity.runningCalls.length === 2 && activity.runningCalls[0] === foregroundStart)
+check('DSH 0.4 chat: collects settled roots and recursive subcalls without duplicates',
+  activity.nodes.length === 3 && activity.nodes.includes(completedTool) && activity.nodes.includes(nestedTool)
+  && activity.nodes.filter(node => node === completedTool).length === 1)
+const legacyActivity = internals.readChatActivity(undefined, [backgroundStart], [completedTool])
+check('older chat snapshots still use legacy arrays', !legacyActivity.modern
+  && legacyActivity.runningCalls[0] === backgroundStart && legacyActivity.nodes[0] === completedTool)
+const emptyActivity = internals.readChatActivity(undefined, undefined, undefined)
+check('missing chat snapshot yields empty activity', !emptyActivity.modern && emptyActivity.runningCalls.length === 0 && emptyActivity.nodes.length === 0)
+
+const describedJob = { ...shellJob, id: 'pwsh-described', description: 'Deploy service (预计约 90 秒)' }
+const describedLookup = internals.buildLookup([describedJob], [], [])
+check('DSH 0.4 job description: title and estimate survive without legacy chat',
+  describedLookup.get('pwsh-described').description === describedJob.description
+  && describedLookup.get('pwsh-described').estimate === 90)
+const describedView = internals.buildView(describedJob, describedLookup.get('pwsh-described'), now, t)
+check('DSH 0.4 job description: estimated shell view keeps title and ETA',
+  describedView.title === describedJob.description && describedView.variant === 'estimated' && !describedView.synthetic)
+const describedWaiting = internals.buildLookup([describedJob],
+  [{ name: 'job_output', phase: 'start', args: argsOf({ job_id: 'pwsh-described', wait: true }) }], []).get('pwsh-described')
+check('DSH 0.4 job description: a blocking job_output still marks skip-wait',
+  describedWaiting.waiting === true && describedWaiting.description === describedJob.description && describedWaiting.estimate === 90)
+
+const pendingOnly = internals.foregroundJobs(activity.runningCalls, [])
+check('DSH 0.4 foreground: only a running non-background shell call becomes pending',
+  pendingOnly.length === 1 && pendingOnly[0].id === 'pending:call-fg' && pendingOnly[0].kind === 'pwsh'
+  && pendingOnly[0].label === 'npm run build' && pendingOnly[0].description === foregroundStart.args.text('description')
+  && pendingOnly[0].startedAt === foregroundStart.time && pendingOnly[0].synthetic === true)
+const pendingLookup = internals.buildLookup(pendingOnly, activity.runningCalls, activity.nodes)
+const pendingView = internals.buildView(pendingOnly[0], pendingLookup.get('pending:call-fg'), now, t)
+check('DSH 0.4 foreground: pending row shows description, elapsed time and ETA',
+  pendingView.title === 'Build project (预计约 2 分钟)' && pendingView.variant === 'estimated'
+  && pendingView.detail === '预计约 2 分钟 · 已用 0:25 · 剩余 1:35', pendingView.detail)
+check('DSH 0.4 foreground: pending row is read-only', pendingView.synthetic === true && pendingView.canSkip === false)
+const promotedJob = { id: 'pwsh-promoted', kind: 'pwsh', label: 'npm run build', status: 'running', startedAt: foregroundStart.time + 250 }
+check('DSH 0.4 foreground: a promoted job row replaces the pending row', internals.foregroundJobs([foregroundStart], [promotedJob]).length === 0)
+
+const concurrentCall = { ...foregroundStart, callId: 'call-fg2' }
+check('one promoted job cannot swallow two concurrent calls',
+  internals.foregroundJobs([foregroundStart, concurrentCall], [promotedJob]).length === 1)
+check('completed jobs cannot hide a fresh foreground call',
+  internals.foregroundJobs([foregroundStart], [{ ...promotedJob, status: 'completed' }]).length === 1)
+check('an unrelated description cannot mask a foreground row',
+  internals.foregroundJobs([foregroundStart], [{ ...promotedJob, description: 'Another build' }]).length === 1)
+check('settled foreground call disappears even with a stale start',
+  internals.readChatActivity([...modernSnapshot.nodes.values(),
+    { kind: 'tool-call', data: { root: { ...completedTool, callId: foregroundStart.callId } } },
+  ]).runningCalls.length === 1)
+
 const downloadJob = { id: 'download-1', kind: 'download', label: 'model.bin', status: 'running', startedAt: now - 20000, progress: '42% · 12.8/20.7 MB · 8.4 MB/s · ETA 0:06 · 8 conn' }
 const downloadView = internals.buildView(downloadJob, undefined, now, t)
 const pausedView = internals.buildView({ ...downloadJob, progress: 'Paused · 42% · 42 MB/100 MB · 0 B/s · 2 conn · no data 30s' }, undefined, now, t)

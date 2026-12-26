@@ -24,6 +24,8 @@ Downloads use the core directory service when available. On older hosts the plug
 
 As in v0.2.1, commands run without an ETA by default. If an existing profile explicitly sets `requireEstimate: true`, remove it or set it to `false` to use the new default.
 
+Compatible with **DSH 0.4.0-alpha.1**: command descriptions, time estimates and wait state come from the keyed Chat nodes and `JobView.description`. DSH 0.4 keeps a foreground shell call out of `job.list` until it moves to the background. The plugin first shows that running tool call as a read-only progress row; once the job is promoted, its real row takes over with View, Stop and the other controls. The legacy Chat shape remains available as a fallback for older DSH versions.
+
 ## Reading the panel
 
 | Task | What you see | What you can do |
