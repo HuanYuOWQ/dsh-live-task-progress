@@ -40,11 +40,13 @@ function setup(config = {}) {
 const defaults = setup()
 check('schema defaults to optional ETA and enabled downloads',
   mod.Config.dict.requireEstimate.meta.default === false
-  && mod.Config.dict.suggestEstimate.meta.default === true
+  && mod.Config.dict.suggestEstimate.meta.default === false
   && mod.Config.dict.enableDownload.meta.default === true)
 check('no shell guard by default', defaults.guards.length === 0)
-check('default prompt is short and optional', defaults.sections.length === 1
-  && defaults.sections[0].text.includes('optionally') && defaults.sections[0].text.length <= 150)
+check('default never asks for an ETA', defaults.sections.length === 0)
+const hinted = setup({ suggestEstimate: true })
+check('explicit hints are optional', hinted.sections.length === 1 && !hinted.guards.length
+  && hinted.sections[0].text.includes('optionally') && hinted.sections[0].text.length <= 150)
 const probe = { name: 'pwsh', arguments: { description: 'Measure plugin prompt and tool schema size', timeoutMs: 30000 } }
 for (const { name, arguments: args } of [probe, { name: 'bash', arguments: { run_in_background: true } }]) {
   check(`default never blocks ${name} without ETA`, !defaults.guards.some(fn => fn({ name, arguments: args })?.reason))
@@ -115,13 +117,13 @@ try {
 check('rejects non-HTTP(S) URLs', rejected instanceof Error && /invalid arguments: invalid url/.test(rejected.message), rejected?.message)
 
 const off = setup({ requireEstimate: false })
-check('explicit false leaves only the optional hint', !off.guards.length && off.sections[0].text === defaults.sections[0].text)
+check('explicit false stays silent', !off.guards.length && !off.sections.length)
 const quiet = setup({ suggestEstimate: false })
 check('no hint keeps download controls', !quiet.guards.length && !quiet.sections.length
   && quiet.tools.length === 1 && quiet.commands.length === 1)
 const noDownload = setup({ enableDownload: false })
 check('no download tool or command when disabled', !noDownload.tools.length && !noDownload.commands.length
-  && noDownload.sections.length === 1 && !noDownload.guards.length)
+  && noDownload.sections.length === 0 && !noDownload.guards.length)
 const panel = setup({ suggestEstimate: false, enableDownload: false })
 check('panel only registers no model tools, controls, prompts or guards',
   !panel.sections.length && !panel.guards.length && !panel.commands.length && !panel.tools.length)

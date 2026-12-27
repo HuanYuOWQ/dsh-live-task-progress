@@ -10,7 +10,9 @@ const source = readFileSync(clientPath, 'utf8')
 const storage = new Map()
 let registration
 vm.runInNewContext(source, {
+  TextEncoder,
   window: {
+    crypto: globalThis.crypto,
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     __ModuleLoader__: {
       load(value) {
@@ -335,6 +337,9 @@ check('shortcut and settings use the same mounted target only on our bundle',
 const defaults = internals.preferences({ limit: 999, delay: -1, motion: 'unknown', follow: null })
 check('malformed client preferences restore host threshold and safe defaults',
   defaults.limit === 4 && defaults.delay === null && defaults.motion === 'fluid' && defaults.follow)
+check('result duration accepts supported values including off and rejects invalid data',
+  defaults.hold === 1600 && internals.preferences({hold:0}).hold === 0 &&
+  internals.preferences({hold:5000}).hold === 5000 && internals.preferences({hold:'0'}).hold === 1600)
 const fast = internals.preferences({ limit: 1, delay: 0, motion: 'off', compact: true, follow: false, highlight: false })
 check('instant display and explicit opt-outs survive normalization',
   fast.limit === 1 && fast.delay === 0 && fast.motion === 'off' && fast.compact && !fast.follow && !fast.highlight)
@@ -349,7 +354,7 @@ check('injected appearAfterMs source is the synced config field', injected.hooks
 check('injected functions exist', ['watchRows', 'observe', 'kill', 'steer'].every(name => typeof injected[name] === 'function'))
 
 
-const { terminalProgress, historyKey, rememberJob, samplesFor, predict, settledView, outcome } = internals
+const { terminalProgress, historyKey, predict, settledView, outcome } = internals
 for (const [command, line, expected] of [
   ['git clone', 'Receiving objects: 10% (1/10)\r\x1b[32mReceiving objects: 30% (3/10)\x1b[0m', 30],
   ['git fetch', 'remote: Compressing objects: 100% (45/45), done.\rResolving deltas: 12% (3/25)', 12],
@@ -381,23 +386,201 @@ check('defaults: phase detection and graph on, learning opt-in, automatic coexis
   defaults.detect && defaults.graph && !defaults.learn && defaults.timeline === 'auto')
 const off = internals.preferences({ detect: false, graph: false, timeline: 'normal', learn: true })
 check('source preferences persist', !off.detect && !off.graph && off.learn && off.timeline === 'normal')
-const sample = { label: 'pnpm test', kind: 'pwsh', status: 'completed', finishedAt: Date.now() }
-check('no args or unrecognized command recorded', !historyKey({ ...sample, label: 'pnpm test --token=secret' }) &&
-  !historyKey({ ...sample, label: 'git clone secret' }) && !historyKey({ ...sample, synthetic: true }))
-for (const [i, duration] of [5000, 6000, 5500].entries()) {
-  const job = { ...sample, finishedAt: sample.finishedAt - i, startedAt: sample.finishedAt - i - duration }
-  rememberJob(job)
-  rememberJob(job)
+const sample = { id: 'shell-1', label: 'pnpm test', kind: 'pwsh', status: 'running', startedAt: Date.now() - 30000 }
+const { classify, shellTitle, callTitle, buildSignal, advance, rateWindow, remaining, forecastView,
+  createLedger, historyData, historyStats, fingerprint } = internals
+check('automatic estimates and short activities enabled without persistence', defaults.smart && defaults.activity && !defaults.learn)
+check('unknown options or scripts cannot enter history', !historyKey({ ...sample, label: 'pnpm test --token=secret' }) &&
+  !historyKey({ ...sample, label: 'git clone secret' }) && !historyKey({ ...sample, label: 'pnpm build && pnpm test' }))
+check('equivalent commands group without mixing scopes', classify('pnpm run build').signature === classify('pnpm build').signature &&
+  classify('cargo build --release').signature !== classify('cargo build').signature &&
+  classify('cd docs && pnpm test').signature !== classify('cd app && pnpm test').signature)
+for (const [command, expected] of [
+  ['pnpm install && pnpm build && pnpm test', '安装依赖 → 构建项目 → 运行测试'],
+  ['rg -n login src/login.ts', '搜索代码 · login.ts'],
+  ['$env:NODE_ENV="production"; npm run build', '构建项目'],
+  ['npm run test:unit', '运行单元测试'], ['pnpm test:e2e', '运行端到端测试'],
+  ['pnpm dev', '启动开发服务'], ['npm run format', '格式化代码'],
+  ['pnpm -r build', '构建项目'], ['pnpm --filter web build', '构建项目 · web'],
+  ['pnpm -C packages/web run build', '构建项目 · web'], ['npm --prefix api test', '运行测试 · api'],
+  ['pnpm --filter=@app/web build', '构建项目 · web'], ['bun run build', '构建项目'],
+  ['npx playwright test', '运行端到端测试'], ['uv run pytest', '运行测试'],
+  ['node --test', '运行测试'], ['npm i', '安装依赖'],
+  ['pnpm test -- --run', '运行测试'], ['Set-Location "C:/My Project/widget"; npm run build', '构建项目 · widget'],
+  ['cd web && pnpm build', '构建项目 · web'], ['cargo build --release', '构建发布版本'],
+  ['npx tsc --noEmit', '检查类型'], ['dotnet build', '构建项目'], ['go test ./...', '运行测试'],
+  ['docker build .', '构建项目'], ['mvn package', '打包应用'], ['./gradlew assembleRelease', '打包应用'],
+  ['Get-Content "C:/home/doc/package.json"', '读取文件 · package.json'], ['rg -n secret', '搜索代码'],
+  ['git diff --stat', '比较代码改动'], ['git status -sb', '检查 Git 状态'], ['pnpm install', '安装依赖'],
+  ['pytest test_login.py', '运行测试 · test_login.py'], ['npm run build:admin', '构建项目 · admin'],
+  ['cat ~/.env', '读取文件'], ['unknown --token=abc', '执行命令'],
+]) check('friendly title: ' + command, shellTitle(command, command, t) === expected, shellTitle(command, command, t))
+check('a specific natural description outranks a generic test name',
+  shellTitle('npm test', '验证登录页表单的错误处理（预计 1 分钟）', t) === '验证登录页表单的错误处理')
+check('untrusted assignment does not replace title', shellTitle('npm test', 'TOKEN=abc', t) === '运行测试')
+check('file action suppresses full path', callTitle({ name: 'edit', args: argsOf({ file_path: 'a/b/login.ts' }) }, t) === '修改文件 · login.ts')
+check('no redundant timeline activity', !callTitle({ name: 'timeline_tasks' }, t))
+for (const [cmd, line, stage, percent] of [
+  ['ninja', '[5/10] Building CXX object foo.o', 'compile', 50],
+  ['cmake --build .', '[ 71%] Linking CXX executable app', 'compile', 71],
+  ['next build', 'Generating static pages (3/12)', 'pages', 25],
+  ['npm test', 'Test Suites: 2 passed, 2 of 4 total', 'tests', 50],
+  ['vitest', 'Test Files 1 passed (1/4)', 'tests', 25],
+  ['webpack', '<s> [webpack.Progress] 65% building', 'bundle', 65],
+  ['vite build', 'transforming...', 'transform'], ['vite build', 'rendering chunks...', 'render'],
+  ['vite build', 'computing gzip size...', 'gzip'], ['gradle build', '> Task :app:compileJava', 'compile'],
+  ['next build', 'Collecting page data ...', 'collect'], ['mvn package', '[INFO] Building jar: target/a.jar', 'package'],
+  ['docker build', '#4 [build 2/5] COPY src /app', undefined, 40],
+  ['pnpm test', 'Testing 1/2', undefined, 50],
+]) {
+  const result = buildSignal(line, cmd)
+  check('build output: ' + line, result && result.stage === stage && result.percent === percent, JSON.stringify(result))
 }
-rememberJob({ ...sample, exitCode: 1, finishedAt: sample.finishedAt - 50, startedAt: sample.finishedAt - 10000 })
-const samples = samplesFor('pnpm test')
-check('medians ignore duplicate completions and nonzero exits', samples.length === 3 && predict(samples) === 6)
-check('sparse and noisy samples suppressed', !predict(samples.slice(1)) && !predict([...samples, [1, 99999]]))
-check('nonzero shell exit is a failure', outcome({ ...sample, exitCode: 2 }) === 'failed')
+check('pnpm adds packages without fabricating a denominator',
+  buildSignal('Progress: resolved 400, reused 307, downloaded 12, added 9', 'pnpm install')?.value === '9')
+check('invalid counters never expose a ratio', !buildSignal('[6/0] Building a', 'ninja') &&
+  !buildSignal('Generating static pages (15/10)', 'next build'))
+let model
+for (const [i, n] of [10, 20, 30].entries()) {
+  model = advance(model, buildSignal('Building modules ' + n + '/100'), 1000 * i)
+  if (i < 2) check('insufficient counters do not predict ' + i, !rateWindow(model, i * 1000))
+}
+check('rate is local to the phase', Math.abs(rateWindow(model, 2000).low - 5.6) < .01)
+{
+  const point = (n, prev, at) => advance(prev, buildSignal('Building modules ' + n + '/100'), at)
+  const slow = point(30, point(20, point(10, undefined, 0), 6000), 12000)
+  check('slow steps retain an estimate between two normal updates', rateWindow(slow, 18000)?.source === 'rate')
+  check('stale speed expires even when the identical counter is printed again',
+    !rateWindow(point(30, model, 7500), 7500))
+  const stalled = point(30, model, 16000)
+  const stale = forecastView({job: {...sample, startedAt:0}},
+    {samples:[{ms:45000},{ms:47000}]}, stalled, 16000, true, t)
+  check('stalled counter shows the exact last value without fallback ETA',
+    stale.fill === .3 && stale.detail.includes('0:14 未变化') && !stale.detail.includes('约剩'))
+  check('first progress after a long pause does not use the old speed', !rateWindow(point(40, stalled, 16500),16500))
+  check('an unsampled burst cannot mask a rollback', !rateWindow(point(31, point(35, model, 2020), 2120), 2120))
+  const warm = [31,32,33,34,35,36,37].reduce((prev, n, i) => point(n, prev, 3000 + i * 1000), model)
+  check('recent throughput takes over after a fast warm-up', Math.abs(rateWindow(warm, 9000).low - 50.4) < .01)
+  const atEnd = forecastView({job:sample}, null, point(100, model, 3500), 3500, true, t)
+  check('100 percent does not announce command success',
+    atEnd.detail.includes('命令仍在运行') && !atEnd.detail.includes('已完成') && !atEnd.ended)
+}
+check('clock, count and ETA coexist', /30%.*30\/100.*本阶段约剩.*已用/.test(forecastView(
+  {job: {...sample, startedAt: 0}}, null, model, 2000, true, t).detail))
+const noise = { ...advance(model, undefined, 2500), outputAt: 2500, interrupted: true }
+check('grace period tolerates incidental output and expires', forecastView({job:sample}, null, noise, 2800, true, t).fill === .3 &&
+  forecastView({job:sample}, null, noise, 8000, true, t).fill === undefined)
+check('silent logs warn without a stale ETA', /未见新输出/.test(forecastView({job:sample}, null, noise, 63000, true, t).detail))
+check('phase boundary, reset, rollback and denominator change discard old speed',
+  !rateWindow(advance(model, buildSignal('rendering chunks...'), 2200), 2200) &&
+  !advance(model, buildSignal('ERROR: failed'), 2200).signal &&
+  !rateWindow(advance(model, buildSignal('Building modules 1/100'), 2300), 2300) &&
+  !rateWindow(advance(model, buildSignal('Building modules 40/200'), 2300), 2300))
+check('cold/warm split does not return a precise prediction', !predict([10, 11, 200, 201]) && !predict([30]))
+check('valid history prefers stable cluster', predict([10, 10, 11, 140])?.center === 10.5)
+const burst = Array.from({ length: 100 }, (_, i) => i).reduce((prev, n) =>
+  advance(prev, buildSignal('Progress ' + n + '/150'), n * 30), undefined)
+check('high-frequency progress retains enough time for a rate estimate', rateWindow(burst, 3000)?.source === 'rate')
+check('activity summary immediately yields to a detailed task',
+  reconcileRows([{ key: 'turn', item: {} }], [{ key: 'job-3' }], false).length === 1)
+const historical = [{ms:30000,marks:{render:26000}},{ms:33000,marks:{render:28000}}]
+check('phase history uses time after the matching stage', remaining(historical,5,advance(undefined,{stage:'render'},4000),5000).source === 'stage')
+check('deadlines expire', !remaining(historical,60,undefined,60000))
+const ledger = createLedger()
+const noop = () => {}
+const runJob = (i, status='completed', exitCode=0) => {
+  const job = {...sample, id:'run-'+i, startedAt: sample.startedAt + i * 2000}
+  ledger.sync([job], [job], 'workspace-a', false, noop)
+  const record = ledger.find(job)
+  const ended = {...job, status, exitCode, finishedAt: job.startedAt + 5000}
+  ledger.sync([], [ended], 'workspace-a', false, noop)
+  ledger.sync([], [ended], 'workspace-a', false, noop)
+  return record
+}
+runJob(0)
+runJob(1, 'failed')
+runJob(2, 'completed', 1)
+runJob(3, 'killed')
+check('single success is a reference only', runJob(4).samples.length === 1)
+check('short jobs below display threshold still teach the model', runJob(5).initial === 5)
+check('default uses no persistent storage', storage.size === 0)
+check('workspace fingerprints differ', await fingerprint('app', 'pnpm test') !== await fingerprint('docs', 'pnpm test'))
+const parallel = [1, 2].map(i => ({ ...sample, id: 'parallel-' + i }))
+ledger.clear()
+ledger.sync(parallel, parallel, 'app', false, noop)
+ledger.sync([], parallel.map((job, i) => ({ ...job, status: 'completed', finishedAt: job.startedAt + 5000 + i })), 'app', false, noop)
+ledger.sync([sample], [sample], 'app', false, noop)
+check('parallel completions both survive', ledger.find(sample).samples.length === 2)
+const keep = async (job, scope) => {
+  ledger.sync([job], [job], scope, true, noop)
+  await ledger.find(job).ready
+  return ledger.find(job)
+}
+ledger.clear()
+await keep(sample, 'private-workspace')
+ledger.sync([], [{...sample,status:'completed',finishedAt:sample.startedAt+8000}], 'private-workspace', true, noop)
+const serialized = JSON.stringify([...storage.values()])
+check('persistent records contain no command, directory, session or job id',
+  historyStats(historyData()).n === 1 && !/private-workspace|pnpm|shell-1/.test(serialized))
+ledger.clear()
+check('workspace history survives a fresh ledger', (await keep(sample, 'private-workspace')).samples.length === 1)
+ledger.clear()
+check('other workspaces have no samples', (await keep(sample, 'other-workspace')).samples.length === 0)
+check('median forecast error counts only predicted jobs',
+  historyStats({a:[{ms:10000,initial:12},{ms:5000}]}).error === '20%')
+check('nonzero shell exit is a failure', outcome({ ...sample, status: 'completed', exitCode: 2 }) === 'failed')
 for (const status of ['completed', 'failed', 'killed']) {
   const row = settledView({ estimated: true, fill: .4, canSkip: true }, status, key => key)
   check('terminal view ' + status, row.fill === Number(status === 'completed') &&
     row.detail === 'status.' + status && !row.canSkip && !row.estimated && row.synthetic)
+}
+
+{
+  const { taskRows } = internals
+  const live = (id, startedAt) => ({ id, job: { id, startedAt, status: 'running' } })
+  const a = live('new', 3), b = live('short', 2), c = live('old', 1)
+  const ids = rows => rows.map(row => row.id).join(',')
+  const result = (view, status) => ({ ...view.job, status })
+  const done = result(b, 'completed')
+  const failed = taskRows([b], [], [{...done, exitCode:2, finishedAt:65002}], 123000, 1)[0]
+  check('result uses exit code and exact job timestamps, not render time',
+    settledView(b, failed.ended, t, failed.result).detail === '失败 · 退出码 2 · 用时 1:05')
+  check('invalid result metadata cannot add a bogus duration or arbitrary exit text',
+    settledView(b, 'failed', t, {finishedAt:1,exitCode:'private'}).detail === '失败')
+  for (const status of ['completed', 'failed', 'killed']) {
+    const rows = taskRows([a, b, c], [a, c], [c.job, result(b, status), a.job], 100, 3)
+    check('motion: middle row stays in place on ' + status,
+      ids(rows) === 'new,short,old' && rows[1].ended === status)
+    const final = settledView({ ...b, forecast: true, variant: 'measured', fill: .9 }, status, key => key)
+    check('motion: retain forecast layout on ' + status,
+      final.forecast && (status === 'completed' ? final.fill === 1 : final.stoppedFill === .9))
+    const still = taskRows(rows, [a, c], [], 1699, 3)
+    check('motion: no timer reset or replay on ' + status, still[1] === rows[1] &&
+      ids(taskRows(still, [a, c], [result(b, status)], 1700, 3)) === 'new,old')
+  }
+  const tied = [live('new', 2), b, live('old', 2)]
+  check('motion: stable ties and simultaneous results despite reversed registry',
+    ids(taskRows(tied, [tied[2]], [done, result(tied[0], 'failed')], 1, 3)) === 'new,short,old')
+  const first = taskRows([a, b, c], [a, c], [done], 0, 3)
+  check('motion: configured result lifetime is applied once',
+    taskRows([b], [], [done], 10, 3, 800)[0].expiresAt === 810 &&
+    taskRows([b], [], [done], 10, 3, 5000)[0].expiresAt === 5010)
+  check('motion: disabling result feedback drops new and held results',
+    ids(taskRows([a, b, c], [a, c], [done], 10, 3, 0)) === 'new,old' &&
+    ids(taskRows(first, [a, c], [done], 10, 3, 0)) === 'new,old')
+  const second = taskRows(first, [c], [result(a, 'killed'), done], 500, 3)
+  check('motion: staggered exits expire independently', ids(second) === 'new,short,old' &&
+    ids(taskRows(second, [c], [], 1600, 3)) === 'new,old')
+  const extra = live('waiting', 0)
+  check('motion: defer overflow until the result expires',
+    ids(taskRows(first, [a, c, extra], [], 500, 3)) === 'new,short,old' &&
+    ids(taskRows(first, [a, c, extra], [], 1600, 3)) === 'new,old,waiting')
+  const reused = live('short', 4)
+  check('motion: reused job id never inherits the old result',
+    taskRows(first, [reused, a, c], [reused.job], 500, 3)[0] === reused &&
+    taskRows([b], [], [result(reused, 'completed')], 500, 3).length === 0)
+  check('motion: no result for synthetic, absent or previously hidden jobs',
+    taskRows([{ ...b, synthetic: true }, a], [], [done, result(c, 'failed')], 1, 3).length === 0)
 }
 
 const failed = results.filter(result => !result.ok)

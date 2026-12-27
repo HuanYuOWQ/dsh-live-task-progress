@@ -50,8 +50,21 @@ const two = { ...job, id: 'download-43', progress: 'Queued' }
 jobs.list = () => [job, two]
 transfers.set(two.id, { ...entry, active: false })
 mock.timers.tick(1000)
-assert.equal(data.items[0].subtitle, 'Queued')
-assert.equal(data.items[0].action, undefined)
+assert.equal(data.items[1].subtitle, 'Queued')
+assert.equal(data.items[1].action, undefined)
+assert.equal(status.text, '2 个任务')
+const build = { ...job, id: 'build', kind: 'pwsh', label: 'pnpm --filter @private/server run build', startedAt: 4500 }
+const tests = { ...build, id: 'tests', label: 'uv run pytest private.py', startedAt: 3000 }
+jobs.list = () => [build, job, tests]
+mock.timers.tick(1000)
+assert.equal(status.text, '3 个任务')
+assert.match(data.items[0].title, /^Build project/)
+assert.match(data.items[1].title, /^Run tests/)
+assert.ok(!JSON.stringify(data).includes('private'))
+jobs.list = () => [{ ...job, progress: '12.5%' }]
+mock.timers.tick(1000)
+assert.equal(status.text, '1 个任务 · 12.5%')
+jobs.list = () => [job, two]
 transfers.get(two.id).active = true
 two.progress = 'Paused · 5%'
 mock.timers.tick(1000)
@@ -67,6 +80,10 @@ job.status = 'completed'
 mock.timers.tick(1000)
 assert.equal(status, null)
 assert.deepEqual(data.items, [])
+jobs.list = () => [{ ...job, status: 'running', kind: 'pwsh', label: 'pnpm test --token=private' }]
+mock.timers.tick(1000)
+assert.match(data.items[0].title, /^Run tests/)
+assert.ok(!JSON.stringify(data).includes('private'))
 stop()
 close()
 const before = reads
@@ -74,4 +91,4 @@ panel.data({}, value => { data = value }, { locale: 'zh' })()
 mock.timers.tick(4000)
 assert.equal(reads, before)
 mock.timers.reset()
-console.log('18/18 checks passed')
+console.log('26/26 checks passed')

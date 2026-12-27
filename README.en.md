@@ -2,24 +2,33 @@
 
 English · [简体中文](README.md) · [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) · [MIT license](LICENSE)
 
-**Track long-running tasks just above the DSH message box.** See how much of a model has downloaded, pause it during a call, or open a build log while the command is still running. By default, tasks appear after 10 seconds.
+**Track long-running tasks just above the DSH message box.** Follow builds, tests and packaging steps with live counters, time estimates and expandable logs. Pause and resume downloads from the same panel. By default, tasks appear after 10 seconds.
 
-![Pause a download at 62%, resume it after a meeting, then open the live build log](docs/demo/progress.gif)
+![Three concurrent builds in DSH with the middle task complete and the other two still progressing](docs/images/build-result.png)
 
-*This accelerated demo uses sample data. The meeting reminder illustrates a use case. You control when to pause and resume.*
+*In this Harness test, the short task shows its result and duration in place before collapsing.*
 
 ## Installation
 
 1. Search **dsh-market** for `dsh-live-task-progress`, then install and enable it. Alternatively, download the `.tgz` package from [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) and install it from the DSH Plugins page.
 2. **Quit and restart DSH** to load both the download tool and the task panel.
 
-## v0.3.0 · Terminal progress and Timeline
+## v0.3.5 · Build progress and local estimates
 
-When a command prints `Building modules 7/36`, the strip shows **Building modules · 19% · 7/36**. Each percentage describes a single phase. A brief final state distinguishes success, failure and cancellation after the job exits.
+The panel translates commands into actions such as **Build project · web** or **Read file · login.ts**. Expand **View → Show command** for the original shell invocation. Specific natural-language descriptions can provide additional context.
+
+For `Building modules 7/36`, the strip shows **Build modules · 19% · 7/36**. Three distinct readings over at least 1.5 seconds allow an estimate for this phase. At 100% the panel indicates that the command is still running. The final result includes the duration and any nonzero exit code reported on failure.
+
+Depending on the usual update interval, the panel stops using a stale rate after 4–12 seconds. A counter below 100% that stays unchanged for 12 seconds gets a notice showing how long it has been stationary. The panel samples progress again after a long pause.
+
+- **Automatic estimates** are on by default. Successful builds, tests, checks and dependency installations observed in the open session teach its in-memory model, including jobs below the display delay or row limit. One sample shows the last duration. Two or more consistent samples can produce a range. Recent throughput takes precedence over stage and command history. The ranges are heuristic.
+- **Save workspace timings locally** is opt-in. Digests separate working directories and command signatures. The client keeps at most 100 groups of 12 samples each, using a 30-day window. Samples include completion time, duration, phase offsets and the initial estimate. No raw paths, commands or logs are written to the forecast store. Missing directory or digest support limits learning to memory. Old pooled history does not inform predictions.
+- **Statistics** count saved runs, runs with initial forecasts and their median absolute percentage error. Clear timings deletes current and legacy local records. Learning stops when the panel unmounts.
+- **Activity between commands** shows the current or most recent action in a turn, yielding to an official task tree. A minute without fresh output triggers a quiet notice with no automatic cancellation.
+- **Build stages** recognize specific Vite, Next.js, Webpack, CMake, Ninja, Gradle, Maven, Jest and Vitest formats. Stage names alone do not imply percentages. Counter changes reset throughput. A four-second grace period covers interleaved logs.
 
 - **Progress settings → Sources → Timeline layout** defaults to Auto. With an official task tree in this conversation, rows tighten and estimated bars disappear. Timing text, measured bars and actions remain visible. Choose Always compact or Full layout to override this behavior.
 - **Detect terminal progress** observes visible DSH shell jobs. It recognizes specific Git, tqdm, Cargo, pytest, pip, Docker, curl, wget, 7-Zip and build counters. FFmpeg needs both input duration and current time in the available log. Trimming, speed changes or multiple inputs may skew the result. Unknown formats, truncated logs and foreground placeholders fall back to estimates or elapsed time.
-- **Local runtime estimates** are opt-in. The client stores up to nine finish times and durations per fixed command such as `pnpm test`, `npm run build` or `cargo check` across projects. Only successful visible jobs count. Paths, extra arguments and logs are excluded. The median fills a missing estimate after three samples within 30 days if every duration is between half and twice the median. Select **Clear timings** to delete samples.
 - **Download speed graph** shows up to 32 speed samples and hides on narrow screens. Configure parallel downloads, rate limits and optional Windows taskbar progress on the host.
 
 ## Progress settings
@@ -27,14 +36,22 @@ When a command prints `Building modules 7/36`, the strip shows **Building module
 Open **Plugins → Task progress → Progress settings** or scroll to the controls on the plugin page.
 
 - **Display & logs** controls the delay, number of visible tasks (1–6), compact layout and automatic following when opening logs.
-- **Motion** offers Smooth, Quick or Off and an independent progress highlight. Hide and show the sample to preview transitions. System reduced motion takes priority.
+- **Motion** offers Smooth, Quick or Off and an independent progress highlight. Simulate success, failure or cancellation of the middle task without running a command or recording timings. System reduced motion takes priority.
+- **Result duration** controls how long a finished task stays visible. Choose 0.8, 1.6 (default), 3 or 5 seconds, or Off to collapse immediately.
 - Changes apply immediately and persist in local storage on this client. Reset defaults to follow the host's `appearAfterMs` again. Display preferences do not change command or download policy.
 
 Commands can omit ETA by default. Remove any old `requireEstimate: true` setting or set it to `false` to use this default.
 
+<details>
+<summary>Preview the motion and result controls</summary>
+
+![Simulating a task outcome in the Motion tab](docs/images/motion-preview.png)
+
+</details>
+
 ### DSH Go
 
-Install on a host with the [native bridge](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/plugins/en/hosts.md). The native session panel shows background jobs, elapsed times and download progress. Tap a controllable download to pause or resume. Two or more eligible downloads in one session enable the matching bulk action. Commands include `/tp-download pause-all` and `/tp-download resume-all`. The composer strip shows the count and download percentage and may hide during replies. Only session-owned jobs are shown. Commands, paths and logs are omitted. Relay connections without a bridge do not show these surfaces.
+Install on a host with the [native bridge](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/plugins/en/hosts.md). The native session panel shows background jobs, elapsed times and download progress. Tap a controllable download to pause or resume. Two or more eligible downloads in one session enable the matching bulk action. Commands include `/tp-download pause-all` and `/tp-download resume-all`. Shell tasks show action labels such as Build project and Run tests. The strip shows the task count and adds a percentage only when the sole task is a running plugin download. The host may hide the strip during replies. Only session-owned jobs are shown. Commands, paths and logs are omitted. Relay connections without a bridge do not show these surfaces.
 
 ### Compatibility
 
@@ -45,12 +62,16 @@ The supported DSH lines start at 0.2.0-rc.2, 0.3.0-rc.2 and 0.4.0-alpha.1 respec
 | Task | What you see | What you can do |
 | --- | --- | --- |
 | Download with `download_file` | Bytes received. For files of known size, the percentage, speed and estimated time left | Select **Pause** to free up bandwidth, then **Resume** to continue |
-| Run `pwsh` or `bash` | A striped bar marked **estimated** when the command has a time estimate | Select **View** to follow or copy live output |
+| Run `pwsh` or `bash` | Action, stage counters, elapsed time and an estimate when supported | Select **View** to follow or copy live output |
 | Wait or sleep in the background | Elapsed and remaining time when the duration is known | Select **Stop** and confirm to end the timer early |
 
 **Skip wait or stop the task?** When the agent is waiting for a background command, **Skip wait** frees the agent to work on something else while the command continues. **Stop** terminates the task after confirmation.
 
 ## Try a download
+
+![Pause a download at 62%, resume it after a meeting, then open the live build log](docs/demo/progress.gif)
+
+*This accelerated demo uses sample data. You control when to pause and resume.*
 
 Replace the example URL with a direct file link and send this message to DSH.
 
@@ -70,11 +91,11 @@ Each task takes one row above the composer. Hover over truncated details to read
 
 ### How progress is calculated
 
-- **Commands** prefer a recognized phase. Otherwise they use the time estimate in `description`, such as `Build project (ETA ~90s)`. The striped bar shows when the command runs past its estimate. Without an estimate the panel shows elapsed time and an indeterminate bar.
+- **Commands** prefer a recognized phase. Without useful measurements or history, they can use the time estimate in `description`, such as `Build project (ETA ~90s)`. The striped bar shows when the command runs past its estimate. Without an estimate the panel shows elapsed time and an indeterminate bar.
 - **Timers** use durations in job titles, descriptions or commands such as `wait 30 seconds` and `Start-Sleep -Milliseconds 30000`. Only jobs registered with DSH get a row. Model thinking and a standalone `job_output` call do not create one.
 - **Downloads** use the actual byte count. If the total is unknown, a supplied duration produces a bar marked **estimated**. Otherwise the bar is indeterminate and the byte count remains visible.
 
-By default, a short hint suggests adding an ETA to long commands. A command with a 30-second timeout that finishes in two seconds runs immediately and never appears in the panel at the default threshold.
+By default the plugin adds no ETA hint or guard. Set `suggestEstimate: true` to enable the optional hint. A command with a 30-second timeout that finishes in two seconds runs immediately and never appears in the panel at the default threshold.
 
 Only explicit `requireEstimate: true` enables strict checks. In this mode, a `pwsh` or `bash` call with `timeoutMs` above `appearAfterMs` or `run_in_background: true` requires a valid ETA or a timed wait description. Otherwise the plugin rejects the call and asks the agent to retry.
 
@@ -135,7 +156,7 @@ Override `config` on this plugin's row in the profile:
 | `proxy` | empty | Optional explicit HTTP(S) proxy, e.g. `http://127.0.0.1:7890`. Takes priority over environment variables and the system proxy. |
 | `useSystemProxy` | true | With no explicit or environment proxy, read the Windows system proxy (HTTP/HTTPS only; SOCKS/PAC are not supported). |
 | `requireEstimate` | false | Enforce strict ETA checks and explain the rule to the agent, overriding `suggestEstimate`. |
-| `suggestEstimate` | true | Suggest an ETA for long commands in the system prompt. Existing estimates still display when disabled. |
+| `suggestEstimate` | false | Suggest an ETA for long commands in the system prompt. Existing estimates still display when disabled. |
 | `enableDownload` | true | Register `download_file` and the `/tp-download` command. Shell progress and logs work independently. |
 
 **Panel only** — merge these settings into your existing `config` and fully restart DSH. This disables the ETA prompt, command guard and download tool. Set `enableDownload` to `true` to keep downloads available.
