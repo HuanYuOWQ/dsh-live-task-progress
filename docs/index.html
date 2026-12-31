@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>安装任务进度条 · DeepSeek Harness 插件</title>
+  <meta name="description" content="复制 dsh-live-task-progress 包名，在 DeepSeek Harness 安装任务进度条。提供国内镜像、npm 和 GitHub 下载，以及安装失败排查步骤。">
+  <link rel="icon" href="icon.svg">
+  <style>
+    * { box-sizing: border-box }
+    body {
+      margin: 0;
+      font: 16px/1.7 system-ui, "Microsoft YaHei", sans-serif;
+      color: #17243a;
+      background: #f6f8fc;
+    }
+    a { color: #1f55bc; text-underline-offset: .2em }
+    a:hover { color: #123375 }
+    :focus-visible { outline: 3px solid #548cff; outline-offset: 4px }
+    header, main, footer { width: min(1080px, 92%); margin: auto }
+    header, footer, .package, .downloads { display: flex; align-items: center; gap: 12px }
+    header, footer { padding: 24px 0; font-size: 14px }
+    header strong { margin-right: auto; font-size: 18px }
+    header a, footer a { text-decoration: none }
+    header a:hover, footer a:hover { text-decoration: underline }
+    section { background: white; border: 1px solid #dfe5ef; border-radius: 20px; padding: clamp(20px, 3vw, 38px) }
+    section + section { margin-top: 20px }
+    .guide { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 5% }
+    .version { color: #235cc1; font-size: 14px; font-weight: 600 }
+    h1, h2 { line-height: 1.3; margin: 0 }
+    h1 { font-size: clamp(28px, 3.5vw, 40px); margin: 8px 0 20px }
+    h2 { font-size: 22px }
+    p, figcaption, footer, li { color: #485972 }
+    p { margin: 10px 0 }
+    strong { color: #162740 }
+    .package { padding: 10px; background: #eff5ff; border-radius: 12px; margin: 14px 0; flex-wrap: wrap }
+    code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere }
+    #name { margin: 0 auto 0 6px; font-size: 17px; user-select: all }
+    button, .downloads a {
+      padding: 9px 17px; border-radius: 9px; font: inherit; font-size: 15px;
+      text-decoration: none; cursor: pointer; font-weight: 600; min-height: 44px;
+      background: #fff; color: #174db0; border: 1px solid #b7c9eb;
+    }
+    .downloads a:hover { background: #eff5ff }
+    button { color: white; border: none; background: #225ed1 }
+    button:hover { background: #1646a4 }
+    button[hidden] { display: none }
+    ol { padding-left: 1.5em; margin: 0 }
+    li { margin-top: 8px; padding-left: 4px }
+    li::marker { color: #235cc1; font-weight: 700 }
+    figure { margin: 0; text-align: center }
+    img { display: block }
+    figure img { width: 100%; height: auto; box-shadow: 0 8px 28px #16274014; border-radius: 4.5% / 6.5% }
+    figcaption { font-size: 13px; margin-top: 14px }
+    .downloads { flex-wrap: wrap; margin: 16px 0 }
+    details { border-top: 1px solid #e3e9f2; padding: 13px 0 }
+    h2 + details { margin-top: 18px }
+    details:last-child { padding-bottom: 0 }
+    summary { font-weight: 600; cursor: pointer }
+    footer { justify-content: space-between; flex-wrap: wrap }
+    @media (max-width: 900px) {
+      header, main, footer { max-width: 660px }
+      .guide { grid-template-columns: minmax(0,1fr); gap: 28px }
+      .package { gap: 8px }
+      #name { font-size: 15px; margin-left: 0 }
+    }
+    @media (max-width: 480px) {
+      .package, .downloads { flex-direction: column; align-items: stretch; text-align: center }
+      #name { margin: 2px auto }
+      header { gap: 7px; padding: 16px 0 }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <img src="icon.svg" width="36" height="36" alt="">
+    <strong>任务进度条</strong>
+    <a href="#download">备用下载</a>
+    <a href="https://github.com/HuanYuOWQ/dsh-live-task-progress">GitHub ↗</a>
+  </header>
+  <main>
+    <section class="guide">
+      <div>
+        <span class="version">DeepSeek Harness 插件 · v0.3.5</span>
+        <h1>安装任务进度条</h1>
+        <p>打开 <strong>插件 → 添加插件</strong>，在「包名或地址」中粘贴下面的包名。无需打开 npm 网页。</p>
+        <div class="package">
+          <code id="name">dsh-live-task-progress</code>
+          <button id="copy" type="button" aria-live="polite" hidden>复制包名</button>
+        </div>
+        <ol>
+          <li>安装源可选 <strong>中国大陆镜像源</strong> 或 npm 官方源。</li>
+          <li>点击「安装」→「立即启用」，完全退出并重启 Harness。</li>
+          <li>打开「插件 → 任务进度条 → 进度设置 → 动画」查看预览。</li>
+        </ol>
+      </div>
+      <figure>
+        <a href="install.png"><img src="install.png" width="700" height="483" alt="添加插件对话框，已填入包名 dsh-live-task-progress，安装源为中国大陆镜像源"></a>
+        <figcaption>Harness 0.4.0-rc.1 实测截图 · 点击放大</figcaption>
+      </figure>
+    </section>
+    <section id="download">
+      <h2>下载超时或无法访问？</h2>
+      <p>保留包名，先切换一次安装源。如果仍然失败，任选一个链接下载 v0.3.5 安装包。</p>
+      <div class="downloads">
+        <a href="https://registry.npmmirror.com/dsh-live-task-progress/-/dsh-live-task-progress-0.3.5.tgz">国内镜像 ↓</a>
+        <a href="https://registry.npmjs.org/dsh-live-task-progress/-/dsh-live-task-progress-0.3.5.tgz">npm 官方源 ↓</a>
+        <a href="https://github.com/HuanYuOWQ/dsh-live-task-progress/releases/download/v0.3.5/dsh-live-task-progress-0.3.5.tgz">GitHub ↓</a>
+      </div>
+      <p>保留 <code>.tgz</code> 文件，无需解压。回到「添加插件」，把包名换成文件的<strong>完整路径</strong>，去掉两端引号，再点击安装。安装依赖仍可能需要联网。</p>
+      <details>
+        <summary>核对文件名与 SHA-256</summary>
+        <p><code>dsh-live-task-progress-0.3.5.tgz</code>（180,131 字节）</p>
+        <code>1d7ed48c0590282c76ed58fe7d990632a166f2f6dce53ef7d1d63d561d28c734</code>
+      </details>
+    </section>
+    <section>
+      <h2>安装排查</h2>
+      <details open>
+        <summary>安装时出现「Git 仓库」或提示地址无效</summary>
+        <p>Harness 可能把 npm 介绍页网址当成 Git 仓库。请清空输入框，只填 <code>dsh-live-task-progress</code>。不要加 <code>npm install</code>，也不要把安装源网址填在这里。</p>
+      </details>
+      <details>
+        <summary>装好后看不到进度条</summary>
+        <p>确认插件已启用并完全重启 Harness。默认只显示运行满 10 秒的任务，可在「进度设置 → 显示与日志 → 显示延迟」里选「立即显示」。</p>
+      </details>
+      <details>
+        <summary>切换安装源后仍然失败</summary>
+        <p>点「查看安装详情」，记下失败步骤和错误原文。<a href="https://github.com/HuanYuOWQ/dsh-live-task-progress/issues/new?template=install.yml">反馈安装问题</a>时请附系统、Harness 版本和安装源。请先遮住用户名、个人路径、私有地址及密钥。</p>
+      </details>
+    </section>
+  </main>
+  <footer><span>HuanYuOWQ · MIT</span><a href="https://github.com/HuanYuOWQ/dsh-live-task-progress/releases/tag/v0.3.5">版本说明 ↗</a></footer>
+  <script>
+    const copy = document.getElementById('copy')
+    const pkg = document.getElementById('name')
+    let timer
+    copy.hidden = false
+    copy.addEventListener('click', async () => {
+      clearTimeout(timer)
+      try {
+        await navigator.clipboard.writeText(pkg.textContent)
+        copy.textContent = '已复制'
+      } catch {
+        const range = document.createRange()
+        range.selectNodeContents(pkg)
+        const selection = window.getSelection()
+        selection.removeAllRanges()
+        selection.addRange(range)
+        copy.textContent = '请手动复制'
+      }
+      timer = setTimeout(() => { copy.textContent = '复制包名' }, 2500)
+    })
+  </script>
+</body>
+</html>

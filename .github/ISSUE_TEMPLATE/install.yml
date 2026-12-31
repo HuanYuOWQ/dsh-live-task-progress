@@ -1,0 +1,39 @@
+name: 安装失败 / Installation problem
+description: 无法下载、安装或启用任务进度条 / Trouble downloading, installing or enabling the plugin
+title: "[安装] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        在「插件 → 添加插件」里只填 `dsh-live-task-progress`，也可以切换安装源再试一次。[图文说明](https://huanyuowq.github.io/dsh-live-task-progress/)
+
+        这里的内容公开可见。请遮住用户名、个人路径、私有地址、密钥及令牌。
+        Please remove personal paths, private URLs and secrets from this public report.
+  - type: input
+    id: environment
+    attributes:
+      label: DeepSeek Harness 版本与系统 / DSH version and OS
+      placeholder: Windows 11, DSH 0.4.0-rc.1
+  - type: dropdown
+    id: method
+    attributes:
+      label: 安装方式 / Installation method
+      options:
+        - 包名 / Package name
+        - npm 介绍页网址 / npm package page URL
+        - .tgz 下载链接 / Tarball URL
+        - 本地 .tgz 文件 / Local tarball
+        - 插件市场 / Plugin market
+        - 其他 / Other
+  - type: input
+    id: registry
+    attributes:
+      label: 安装源 / Registry
+      placeholder: 中国大陆镜像源 / npm 官方源 / 默认 / 不清楚
+  - type: textarea
+    id: error
+    attributes:
+      label: 在哪一步失败？请附「查看安装详情」的报错或截图 / Failed step and error details
+      description: 如果换过安装源，请说明结果。 / If you switched registries, what happened?
+    validations:
+      required: true

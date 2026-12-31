@@ -1,19 +1,35 @@
 # 任务进度条 · dsh-live-task-progress
 
-简体中文 · [English](README.en.md) · [下载插件](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) · [MIT 许可](LICENSE)
+简体中文 · [English](README.en.md) · [安装指南](https://huanyuowq.github.io/dsh-live-task-progress/) · [所有版本](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) · [MIT 许可](LICENSE)
 
 **在 DeepSeek Harness（DSH）的输入框上方，看长任务跑到了哪一步。**
 
 构建、测试和打包时查看当前动作、阶段进度和预计剩余时间。也支持并行下载和暂停恢复。默认只显示运行满 10 秒的任务。
 
+## 安装
+
+打开 DeepSeek Harness → **插件 → 添加插件**，在「包名或地址」里只粘贴下面这一行。
+
+```text
+dsh-live-task-progress
+```
+
+1. 在「安装源」中选择 **中国大陆镜像源** 或 **npm 官方源**，点击「安装」，再点「立即启用」。
+2. 完全退出并重启 DSH。进入「插件 → 任务进度条 → 进度设置 → 动画」即可预览。
+
+**如果显示「Git 仓库」**，请检查是否粘贴了 npm 介绍页网址。删掉网址，换成上面的包名。也不要加 `npm install`。
+
+**如果超时或下载失败**，先切换安装源。也可以从 [国内镜像](https://registry.npmmirror.com/dsh-live-task-progress/-/dsh-live-task-progress-0.3.5.tgz)、[npm 官方源](https://registry.npmjs.org/dsh-live-task-progress/-/dsh-live-task-progress-0.3.5.tgz) 或 [GitHub](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases/download/v0.3.5/dsh-live-task-progress-0.3.5.tgz) 下载 v0.3.5 的 `.tgz`。无需解压，在同一输入框填入文件的完整路径。安装依赖仍可能需要联网。
+
+[图文安装与排查](https://huanyuowq.github.io/dsh-live-task-progress/) · [查看实测截图](https://github.com/HuanYuOWQ/dsh-live-task-progress/blob/main/docs/install.png) · [反馈安装问题](https://github.com/HuanYuOWQ/dsh-live-task-progress/issues/new?template=install.yml)
+
+也可以在 **dsh-market** 搜索同名插件，安装后启用并重启。
+
+## 效果预览
+
 ![三个并发构建任务，中间的短任务已完成，另外两个继续显示实测进度和预计时间](docs/images/build-result.png)
 
 *图为 Harness 中的并发测试。短任务完成时留在原位，显示结果和用时，再平滑收起。*
-
-## 安装
-
-1. 在 **dsh-market** 搜索 `dsh-live-task-progress`，点击「安装」并启用。也可以在 [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) 下载 `.tgz` 安装包，在 DSH 插件页安装。
-2. **完全退出并重新启动 DSH**，让下载工具和任务面板都生效。
 
 ## v0.3.5 · 构建进度与本机预测
 

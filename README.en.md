@@ -4,14 +4,30 @@ English · [简体中文](README.md) · [Releases](https://github.com/HuanYuOWQ/
 
 **Track long-running tasks just above the DSH message box.** Follow builds, tests and packaging steps with live counters, time estimates and expandable logs. Pause and resume downloads from the same panel. By default, tasks appear after 10 seconds.
 
+## Installation
+
+Open **Plugins → Add plugin** in DeepSeek Harness and paste just the package name.
+
+```text
+dsh-live-task-progress
+```
+
+1. Choose the official npm registry or the mainland China mirror under the installation source. Install and enable the plugin.
+2. Quit and restart DSH. Open the plugin’s progress settings and preview an animation.
+
+**Seeing “Git repository”?** DSH may interpret the npm package page URL as a Git repository. Replace the URL with the package name above. Omit `npm install`.
+
+**Download failed?** Switch registries or download the v0.3.5 `.tgz` from [npm](https://registry.npmjs.org/dsh-live-task-progress/-/dsh-live-task-progress-0.3.5.tgz), the [China mirror](https://registry.npmmirror.com/dsh-live-task-progress/-/dsh-live-task-progress-0.3.5.tgz) or [GitHub](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases/download/v0.3.5/dsh-live-task-progress-0.3.5.tgz). Paste the absolute file path into the same field without extracting the archive. Dependencies may still require internet access.
+
+[Installation guide in Chinese](https://huanyuowq.github.io/dsh-live-task-progress/) · [Screenshot](https://github.com/HuanYuOWQ/dsh-live-task-progress/blob/main/docs/install.png) · [Report installation issues](https://github.com/HuanYuOWQ/dsh-live-task-progress/issues/new?template=install.yml)
+
+You can also search **dsh-market** for the package name, install, enable and restart.
+
+## Preview
+
 ![Three concurrent builds in DSH with the middle task complete and the other two still progressing](docs/images/build-result.png)
 
 *In this Harness test, the short task shows its result and duration in place before collapsing.*
-
-## Installation
-
-1. Search **dsh-market** for `dsh-live-task-progress`, then install and enable it. Alternatively, download the `.tgz` package from [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) and install it from the DSH Plugins page.
-2. **Quit and restart DSH** to load both the download tool and the task panel.
 
 ## v0.3.5 · Build progress and local estimates
 
