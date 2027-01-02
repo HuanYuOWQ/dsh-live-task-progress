@@ -4,7 +4,7 @@
 
 **在 DeepSeek Harness（DSH）的输入框上方，看长任务跑到了哪一步。**
 
-构建、测试和打包时查看当前动作、阶段进度和预计剩余时间。也支持并行下载和暂停恢复。默认只显示运行满 10 秒的任务。
+构建、测试和打包时查看当前动作、阶段进度和预计剩余时间。也支持并行下载和暂停恢复。默认立即显示任务。
 
 ## 安装
 
@@ -19,7 +19,7 @@ dsh-live-task-progress
 
 **如果显示「Git 仓库」**，请检查是否粘贴了 npm 介绍页网址。删掉网址，换成上面的包名。也不要加 `npm install`。
 
-**如果超时或下载失败**，先切换安装源。也可以从 [国内镜像](https://registry.npmmirror.com/dsh-live-task-progress/-/dsh-live-task-progress-0.3.5.tgz)、[npm 官方源](https://registry.npmjs.org/dsh-live-task-progress/-/dsh-live-task-progress-0.3.5.tgz) 或 [GitHub](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases/download/v0.3.5/dsh-live-task-progress-0.3.5.tgz) 下载 v0.3.5 的 `.tgz`。无需解压，在同一输入框填入文件的完整路径。安装依赖仍可能需要联网。
+**如果超时或下载失败**，先切换安装源。也可以从 [国内镜像](https://registry.npmmirror.com/dsh-live-task-progress/-/dsh-live-task-progress-0.3.6.tgz)、[npm 官方源](https://registry.npmjs.org/dsh-live-task-progress/-/dsh-live-task-progress-0.3.6.tgz) 或 [GitHub](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases/download/v0.3.6/dsh-live-task-progress-0.3.6.tgz) 下载 v0.3.6 的 `.tgz`。无需解压，在同一输入框填入文件的完整路径。安装依赖仍可能需要联网。
 
 [图文安装与排查](https://huanyuowq.github.io/dsh-live-task-progress/) · [查看实测截图](https://github.com/HuanYuOWQ/dsh-live-task-progress/blob/main/docs/install.png) · [反馈安装问题](https://github.com/HuanYuOWQ/dsh-live-task-progress/issues/new?template=install.yml)
 
@@ -31,7 +31,14 @@ dsh-live-task-progress
 
 *图为 Harness 中的并发测试。短任务完成时留在原位，显示结果和用时，再平滑收起。*
 
-## v0.3.5 · 构建进度与本机预测
+## v0.3.6 · 立即显示，按阶段估时
+
+- 默认立即显示。紧凑模式把文字和操作放在同一行，进度条独占下一行。短操作合并为读取、搜索和修改次数。至少两个子 Agent 同时活动时，空闲的提示栏可以显示并行数量。官方任务树出现时隐藏这条提示。
+- 至少三次相似的成功记录、阶段顺序和用时都足够稳定时，按典型阶段耗时分段。文字里的百分比是当前阶段的实测值，分段条表示估算的整体进度。悬停可看样本依据。证据不足时退回阶段速度、历史参考或计时。
+- 识别部分交互提示和重试日志。失败时提取常见错误类别、错误码和可用的文件行号，支持复制摘要。提示仅供判断，不会自动输入、重试或停止命令。
+- 「显示与日志」新增两个默认关闭的选项。录屏隐私模式隐藏本插件中的文件名、命令、描述和原始日志，不会遮住 Harness 的聊天内容或其他插件。后台任务通知需要系统授权，仅在窗口失焦时提醒失败、可能需要输入和至少 30 秒的任务完成，只包含状态与数量。依赖当前会话面板保持挂载。
+
+### 构建进度与本机预测
 
 即使助手没有填写预计时间，面板也能显示当前动作。比如 `pnpm --filter web build` 会显示「构建项目 · web」，`Get-Content src/login.ts` 会显示「读取文件 · login.ts」。原命令可在「查看 → 查看原命令」中展开。具体的自然语言说明会尽量保留。
 
@@ -56,7 +63,7 @@ dsh-live-task-progress
 - **显示与日志** 可设置显示延迟、最多显示 1–6 个任务、紧凑模式和打开日志时是否自动跟随。
 - **动画** 可选柔和、轻快或关闭，进度高光可单独关闭。点「成功」「失败」或「取消」，可预览中间任务结束时的效果，示例不会执行命令或写入耗时记录。系统减少动态效果的设置优先。
 - **结果停留时间** 可选关闭、0.8 秒、1.6 秒（默认）、3 秒或 5 秒。关闭后任务结束时直接收起。
-- 调整即时生效，保存在当前客户端的本地存储。点「恢复默认」后，延迟重新跟随 Host 的 `appearAfterMs`。这些显示设置不会改变命令或下载策略。
+- 调整即时生效，保存在当前客户端的本地存储。点「恢复默认」后立即显示。升级保留已选秒数，旧版的默认「跟随插件配置」改为立即显示，仍可在下拉框中重新选择跟随。这些显示设置不会改变命令或下载策略。
 
 默认允许不填 ETA 的命令。若旧配置中有 `requireEstimate: true`，删除该项或改为 `false` 即可恢复默认行为。
 
@@ -69,7 +76,7 @@ dsh-live-task-progress
 
 ### DSH Go
 
-在支持 [原生插件桥](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/plugins/hosts.md) 的 Host 安装本插件，在手机当前会话的原生任务面板查看后台任务、计时和下载进度。点击可控下载行暂停或继续。同一会话有两项及以上可暂停或可继续的下载时，面板还会显示对应的批量操作。也可用 `/tp-download pause-all` 或 `/tp-download resume-all`。命令行任务显示「构建项目」「运行测试」等动作名称。状态条在唯一任务是运行中的插件下载时显示其百分比，同时有其他任务时只显示任务数。部分界面会在回复期间隐藏状态条。仅显示该会话名下的任务，不发送命令原文、保存路径和日志。没有原生桥的中继连接不显示这些入口。
+在支持 [原生插件桥](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/plugins/hosts.md) 的 Host 安装本插件，在手机当前会话的原生任务面板查看后台任务、计时和下载进度。点击可控下载行暂停或继续。同一会话有两项及以上可暂停或可继续的下载时，面板还会显示对应的批量操作。也可用 `/tp-download pause-all` 或 `/tp-download resume-all`。命令行任务显示「构建项目」「运行测试」等动作名称。状态条在只有一个任务时显示可识别的下载百分比或命令当前阶段百分比。有多个任务时只显示任务数，分项进度在面板内查看。部分界面会在回复期间隐藏状态条。仅显示该会话名下的任务，不发送命令原文、保存路径和日志。没有原生桥的中继连接不显示这些入口。
 
 ### 兼容性
 
@@ -99,7 +106,7 @@ dsh-live-task-progress
 
 ## 任务识别与控制
 
-每个任务在输入框上方占一行，详情放不下时可以悬停查看。默认只显示运行满 10 秒的任务，修改 `appearAfterMs` 即可调整。
+每个任务在输入框上方占一行，详情放不下时可以悬停查看。可在「进度设置 → 显示与日志」选择延迟，选「跟随插件配置」时使用 `appearAfterMs`。
 
 ### 查看输出和跳过等待
 
@@ -164,7 +171,7 @@ dsh-live-task-progress
 
 | 字段 | 默认 | 说明 |
 |---|---:|---|
-| `appearAfterMs` | 10000 | 任务运行满多久才出现在输入框上方；同步到浏览器，改动即时生效。 |
+| `appearAfterMs` | 10000 | 选择「跟随插件配置」时的显示延迟（毫秒），也用于显式开启的 ETA 提示与检查。 |
 | `maxActiveDownloads` | 0 | 每个插件实例的并发文件数。0 表示不限制，正整数启用先进先出队列。暂停保留名额，排队项可以停止。 |
 | `downloadLimitKiBps` | 0 | 每个文件的写入速率上限（正整数 KiB/s），所有分段共享。0 表示不限速。网络缓冲会造成短时波动。 |
 | `windowsTaskbar` | false | Windows 桌面端可选。按字节汇总活跃下载，未知总量显示不确定进度。首次下载时启动随包 PowerShell 脚本，仅读取数字进度并操作 Harness 主窗口。优先使用 PowerShell 7，策略不允许运行时跳过。 |

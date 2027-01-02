@@ -335,8 +335,8 @@ check('shortcut and settings use the same mounted target only on our bundle',
   && slots[1].options.inject().target === slots[2].options.inject().target
   && slots[1].component({ subject: { kind: 'bundle', pkg: { name: 'another', enabled: true } } }) === null)
 const defaults = internals.preferences({ limit: 999, delay: -1, motion: 'unknown', follow: null })
-check('malformed client preferences restore host threshold and safe defaults',
-  defaults.limit === 4 && defaults.delay === null && defaults.motion === 'fluid' && defaults.follow)
+check('malformed client preferences restore instant display and safe defaults',
+  defaults.limit === 4 && defaults.delay === 0 && defaults.motion === 'fluid' && defaults.follow)
 check('result duration accepts supported values including off and rejects invalid data',
   defaults.hold === 1600 && internals.preferences({hold:0}).hold === 0 &&
   internals.preferences({hold:5000}).hold === 5000 && internals.preferences({hold:'0'}).hold === 1600)
@@ -581,6 +581,114 @@ for (const status of ['completed', 'failed', 'killed']) {
     taskRows([b], [], [result(reused, 'completed')], 500, 3).length === 0)
   check('motion: no result for synthetic, absent or previously hidden jobs',
     taskRows([{ ...b, synthetic: true }, a], [], [done, result(c, 'failed')], 1, 3).length === 0)
+}
+
+{
+  const { failureCause, waitingSignal, collectBurst, summarizeForeground, stagePlan, markStage } = internals
+  for (const prompt of ['Continue? [y/N]', 'Proceed (Y/n)?', 'Password:', 'Enter passphrase for key:', '请按任意键继续. . .']) {
+    check('interactive prompt: ' + prompt, waitingSignal(prompt) === 'prompt')
+  }
+  check('retry is a log signal, not a diagnosis', waitingSignal('WARN: will retry in 10 seconds') === 'retry')
+  check('only the last line can request input', !waitingSignal('Continue? [y/N]\nBuilding 4/5') &&
+    !waitingSignal('retry count 8') && !waitingSignal('password validation passed'))
+  const base = { job: { status: 'running', startedAt: 0 }, variant: 'indeterminate' }
+  const waiting = forecastView(base, null, { waiting: 'prompt' }, 1500, false, t)
+  check('waiting preempts both estimates and the moving bar', waiting.waiting && !waiting.estimated &&
+    /等待输入/.test(waiting.detail) && !waiting.detail.includes('约剩'))
+  const stale = forecastView(base, null, { waiting: 'retry', outputAt: 0 }, 61000, true, t)
+  check('old retry notice gives way to silence', stale.waiting && stale.detail.includes('未见新输出'))
+  const slow = forecastView(base, { samples: [{ms:10000},{ms:10000}] }, undefined, 20000, true, t)
+  check('slower than repeatable jobs', slow.tone === 'warn' && slow.detail.includes('2.0 倍'))
+  const ts = failureCause('\x1b[31mC:\\private\\Login.tsx(128,5): error TS2322: secret=hidden\x1b[0m\nnpm failed', t)
+  check('TypeScript concise basename and line only', ts === '类型检查错误 TS2322 · Login.tsx:128')
+  for (const [text, part] of [
+    ['npm error code ENOSPC', '磁盘'], ['fatal: Authentication failed for private-url', 'Git'],
+    ['error EACCES', '权限'], ['Error: listen EADDRINUSE', '端口'], ['error ETIMEDOUT', '超时'],
+    ['dns ENOTFOUND private-host', '域名'], ['Error: Cannot find module abc', '模块'],
+    ['Traceback (most recent call last):\nValueError: private', 'ValueError'], ['Tests: 3 failed, 2 passed', '3 项'],
+    ['error[E0308]: mismatch', 'E0308'], ['main.cs(4): error CS1001', 'CS1001'],
+  ]) {
+    const reason = failureCause(text, t)
+    check('failure: ' + part, reason?.includes(part) && !reason.includes('private'))
+  }
+  check('unknown error and truncated old cause have no guessed reason', !failureCause('bad input', t) &&
+    !failureCause('ENOSPC\n' + 'x'.repeat(8200), t))
+  check('no error reason on successful or killed jobs', ['completed','killed'].every(status =>
+    !settledView(base, status, t, {reason:ts}).reason))
+  check('failure remains in original place with its code', settledView(base, 'failed', t, {reason:ts,exitCode:2})
+    .detail.includes(ts + ' · 退出码 2'))
+  const seq = { start: 0, samples: [30000,31000,29000].map(ms => ({ ms, marks:{types:1000,modules:6000,render:26000} })), marks:{} }
+  markStage(seq,'types',1000)
+  markStage(seq,'modules',6000)
+  markStage(seq,'modules',9000)
+  const mid = advance(undefined,buildSignal('Building modules 50/100'),16000)
+  const plan = stagePlan(seq,mid,16000)
+  check('segment widths use typical duration, not equal thirds', plan?.index === 1 && plan.cuts.length === 2 &&
+    Math.abs(plan.fill - 15/29) < .001 && plan.range.source === 'plan')
+  check('repeat counters preserve original stage timestamp', seq.marks.modules === 6000)
+  const combined = forecastView(base,seq,mid,16000,true,t)
+  check('whole-job forecast is labeled separately from current percentage',
+    combined.detail.includes('阶段 2/3') && combined.detail.includes('50%') && combined.detail.includes('全程约剩') &&
+    combined.basis.includes('3 次') && combined.estimated)
+  check('no history means no stage guesses', !stagePlan({...seq,samples:seq.samples.slice(1)},mid,16000))
+  check('disable predictions keeps actual counter', forecastView(base,seq,mid,16000,false,t).fill === .5 &&
+    !forecastView(base,seq,mid,16000,false,t).cuts)
+  check('stalled plan yields to exact counter', forecastView(base,seq,mid,30000,true,t).fill === .5 &&
+    !forecastView(base,seq,mid,30000,true,t).cuts)
+  const bad = marks => !stagePlan({...seq,samples:[...seq.samples.slice(1),{ms:31000,marks}]},mid,16000)
+  check('reordered stages and invalid timestamps never generate segments',
+    bad({modules:6000,types:1000,render:26000}) && bad({types:-2,modules:6000,render:26000}) &&
+    bad({types:0,modules:'6000',render:26000}) && bad({types:0,modules:6000,unknown:26000}))
+  check('outlying phase lengths suppress segmented forecasts', !stagePlan({...seq,samples:seq.samples.map((s,i) =>
+    ({...s,marks:{...s.marks,modules:[3000,10000,24000][i]}}))},mid,16000))
+  markStage(seq,'types',20000)
+  check('repeated loops invalidate stage order', seq.ambiguous && !Object.keys(seq.marks).length && !stagePlan(seq,mid,20000))
+  const state = {}
+  const old = {kind:'tool-result',name:'read',callId:'old'}
+  const a = {name:'read',callId:'a',phase:'start'}
+  const b = {name:'grep',callId:'b',phase:'start'}
+  const wrapper = {name:'run_code',callId:'wrap',phase:'start'}
+  const first = collectBurst(state,[wrapper,a],[old],0)
+  check('historical files and run_code are not counted', first.read === 1)
+  const both = collectBurst(state,[a,b],[old,{...a,kind:'tool-result'}],100)
+  check('parallel and repeated events count once', both.read === 1 && both.search === 1)
+  const fast = collectBurst(state,[],[old,{...a,kind:'tool-result'},{kind:'tool-result',name:'edit',callId:'fast'}],200)
+  check('fast edits can arrive as settled only', fast.edit === 1)
+  check('long gap starts fresh group', collectBurst(state,[{...a,callId:'after'}],[],15000).search === 0)
+  check('non-file command breaks a burst', !collectBurst(state,[{name:'pwsh',callId:'next',args:argsOf({command:'npm run build'})}],[],16000))
+  const fg = {id:'pending:1',synthetic:true,startedAt:0}
+  const turn = {id:'1',active:true,grouped:true}
+  check('merge short foreground calls only', summarizeForeground([fg],turn,2000) &&
+    !summarizeForeground([fg],turn,10000) && !summarizeForeground([fg,fg],turn,1500) &&
+    !summarizeForeground([{...fg,synthetic:false}],turn,2000))
+}
+
+{
+  const { readyToShow, preferences, activeChildren, parallelCalls, terminalNotices, privateView, failureCause } = internals
+  check('fresh, reset and old implicit defaults show immediately', [undefined, {}, {delay:null,compact:true}]
+    .every(value => preferences(value).delay === 0))
+  check('explicit host and numeric delays persist', ['host', 0, 1, 3, 5, 10, 20, 30, 60]
+    .every(delay => preferences({delay}).delay === delay))
+  check('second job between clock ticks is visible immediately', readyToShow(1250,1000,0) && !readyToShow(1250,2249,1000) && readyToShow(1250,2250,1000))
+  check('notification and privacy are opt-in', !preferences().notify && !preferences().private && preferences({private:true}).private)
+  const child = id => ({ id })
+  check('agent count excludes self, external, inactive, duplicates and unrelated sessions',
+    activeChildren([child('a'),child('b'),child('a'),child('c'),child('self'),{id:'e',mode:'external'}],
+      {a:{running:true},b:{running:true},c:{running:false},self:{running:true},e:{running:true},f:{running:true}},'self') === 2)
+  const agent = { name:'subagent', phase:'start', callId:1 }
+  check('active subagent calls deduplicate wrapper snapshots', parallelCalls([agent,agent,{...agent,callId:2},{...agent,phase:'done',callId:3}]) === 2)
+  const prev = new Map([['a',1000]])
+  const done = {id:'a',status:'completed',startedAt:1000,finishedAt:31000}
+  const notice = change => terminalNotices(prev,[{...done,...change}])[0]?.kind
+  check('only long successes or failures notify', notice({}) === 'completed' && !notice({finishedAt:30999}) &&
+    notice({exitCode:1,finishedAt:2000}) === 'failed' && !notice({status:'killed'}))
+  check('never announce old or reused jobs', !notice({id:'unseen'}) && !notice({startedAt:700}))
+  for (const kind of ['pwsh','download','other']) {
+    const job = { ...done, kind, status:'running', label:'npm run build --token=private', progress:'private' }
+    const view = privateView(internals.buildView(job,{description:'private'},3000,t),3000,t)
+    check('private strip omits untrusted fields for ' + kind, ![view.detail,view.title,view.fullTitle].join(' ').includes('private'))
+  }
+  check('private failure hides source filename', failureCause('private.ts(7,3): error TS2322: private',t,true) === '类型检查错误 TS2322')
 }
 
 const failed = results.filter(result => !result.ok)

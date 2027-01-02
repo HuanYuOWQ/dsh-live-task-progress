@@ -84,6 +84,26 @@ jobs.list = () => [{ ...job, status: 'running', kind: 'pwsh', label: 'pnpm test 
 mock.timers.tick(1000)
 assert.match(data.items[0].title, /^Run tests/)
 assert.ok(!JSON.stringify(data).includes('private'))
+let tail = 'Building modules 7/20 private'
+const shell = {...build,output:{total:3000},progress:undefined}
+jobs.list = () => [shell,{...shell,owner:'other'}]
+jobs.readAt = (jobId,from,owner) => {
+  assert.deepEqual([jobId,from,owner],[shell.id,952,sessionId])
+  return {chunks:[{text:tail}]}
+}
+mock.timers.tick(1000)
+assert.equal(status.text,'1 个任务 · 阶段 35%')
+assert.equal(data.items[0].subtitle,'Current stage 35%')
+assert.ok(!JSON.stringify(data).includes('private'))
+tail = 'Building modules 7/20\nprivate'
+mock.timers.tick(1000)
+assert.equal(status.text,'1 个任务')
+tail = 'Tests 23/0'
+mock.timers.tick(1000)
+assert.equal(data.items[0].subtitle,'Running')
+jobs.readAt = () => { throw new Error('gone') }
+mock.timers.tick(1000)
+assert.equal(data.items.length,1)
 stop()
 close()
 const before = reads
@@ -91,4 +111,4 @@ panel.data({}, value => { data = value }, { locale: 'zh' })()
 mock.timers.tick(4000)
 assert.equal(reads, before)
 mock.timers.reset()
-console.log('26/26 checks passed')
+console.log('32/32 checks passed')

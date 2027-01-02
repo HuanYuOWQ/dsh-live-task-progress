@@ -2,7 +2,7 @@
 
 English · [简体中文](README.md) · [Releases](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases) · [MIT license](LICENSE)
 
-**Track long-running tasks just above the DSH message box.** Follow builds, tests and packaging steps with live counters, time estimates and expandable logs. Pause and resume downloads from the same panel. By default, tasks appear after 10 seconds.
+**Track long-running tasks just above the DSH message box.** Follow builds, tests and packaging steps with live counters, time estimates and expandable logs. Pause and resume downloads from the same panel. Tasks appear immediately by default.
 
 ## Installation
 
@@ -17,7 +17,7 @@ dsh-live-task-progress
 
 **Seeing “Git repository”?** DSH may interpret the npm package page URL as a Git repository. Replace the URL with the package name above. Omit `npm install`.
 
-**Download failed?** Switch registries or download the v0.3.5 `.tgz` from [npm](https://registry.npmjs.org/dsh-live-task-progress/-/dsh-live-task-progress-0.3.5.tgz), the [China mirror](https://registry.npmmirror.com/dsh-live-task-progress/-/dsh-live-task-progress-0.3.5.tgz) or [GitHub](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases/download/v0.3.5/dsh-live-task-progress-0.3.5.tgz). Paste the absolute file path into the same field without extracting the archive. Dependencies may still require internet access.
+**Download failed?** Switch registries or download the v0.3.6 `.tgz` from [npm](https://registry.npmjs.org/dsh-live-task-progress/-/dsh-live-task-progress-0.3.6.tgz), the [China mirror](https://registry.npmmirror.com/dsh-live-task-progress/-/dsh-live-task-progress-0.3.6.tgz) or [GitHub](https://github.com/HuanYuOWQ/dsh-live-task-progress/releases/download/v0.3.6/dsh-live-task-progress-0.3.6.tgz). Paste the absolute file path into the same field without extracting the archive. Dependencies may still require internet access.
 
 [Installation guide in Chinese](https://huanyuowq.github.io/dsh-live-task-progress/) · [Screenshot](https://github.com/HuanYuOWQ/dsh-live-task-progress/blob/main/docs/install.png) · [Report installation issues](https://github.com/HuanYuOWQ/dsh-live-task-progress/issues/new?template=install.yml)
 
@@ -29,7 +29,14 @@ You can also search **dsh-market** for the package name, install, enable and res
 
 *In this Harness test, the short task shows its result and duration in place before collapsing.*
 
-## v0.3.5 · Build progress and local estimates
+## v0.3.6 · Instant display and stage estimates
+
+- Compact mode puts text and actions on one line, with a full-width bar below. Short reads, searches and edits are grouped. When at least two subagents are active, their count can appear in the same space. This summary yields to the official task tree.
+- After at least three comparable successful runs with consistent stage order and duration, the bar shows estimated overall progress weighted by typical stage durations. The text percentage still measures the current stage. Hover for the sample basis. Less reliable runs use phase speed, historical estimates or elapsed time.
+- Recognizes common input prompts, retry messages and failure codes. Copy a concise error summary when available. The plugin never answers prompts or stops a stalled command automatically.
+- Two optional settings under Display & logs are off by default. Recording privacy hides filenames, commands, descriptions and logs within this plugin only. Background alerts require permission and an open session panel. When the window loses focus, they report failures, possible input prompts and completions after at least 30 seconds using only status and counts.
+
+### Build progress and local estimates
 
 The panel translates commands into actions such as **Build project · web** or **Read file · login.ts**. Expand **View → Show command** for the original shell invocation. Specific natural-language descriptions can provide additional context.
 
@@ -54,7 +61,7 @@ Open **Plugins → Task progress → Progress settings** or scroll to the contro
 - **Display & logs** controls the delay, number of visible tasks (1–6), compact layout and automatic following when opening logs.
 - **Motion** offers Smooth, Quick or Off and an independent progress highlight. Simulate success, failure or cancellation of the middle task without running a command or recording timings. System reduced motion takes priority.
 - **Result duration** controls how long a finished task stays visible. Choose 0.8, 1.6 (default), 3 or 5 seconds, or Off to collapse immediately.
-- Changes apply immediately and persist in local storage on this client. Reset defaults to follow the host's `appearAfterMs` again. Display preferences do not change command or download policy.
+- Changes apply immediately and persist in local storage on this client. Reset restores immediate display. Upgrades preserve numeric delays. Select Plugin default again to follow the host delay. Display preferences do not change command or download policy.
 
 Commands can omit ETA by default. Remove any old `requireEstimate: true` setting or set it to `false` to use this default.
 
@@ -67,7 +74,7 @@ Commands can omit ETA by default. Remove any old `requireEstimate: true` setting
 
 ### DSH Go
 
-Install on a host with the [native bridge](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/plugins/en/hosts.md). The native session panel shows background jobs, elapsed times and download progress. Tap a controllable download to pause or resume. Two or more eligible downloads in one session enable the matching bulk action. Commands include `/tp-download pause-all` and `/tp-download resume-all`. Shell tasks show action labels such as Build project and Run tests. The strip shows the task count and adds a percentage only when the sole task is a running plugin download. The host may hide the strip during replies. Only session-owned jobs are shown. Commands, paths and logs are omitted. Relay connections without a bridge do not show these surfaces.
+Install on a host with the [native bridge](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/plugins/en/hosts.md). The native session panel shows background jobs, elapsed times and download progress. Tap a controllable download to pause or resume. Two or more eligible downloads in one session enable the matching bulk action. Commands include `/tp-download pause-all` and `/tp-download resume-all`. Shell tasks show action labels such as Build project and Run tests. For a single task the strip can show a download percentage or a recognized shell stage percentage. With multiple tasks it shows the count, with individual progress in the panel. The host may hide the strip during replies. Only session-owned jobs are shown. Commands, paths and logs are omitted. Relay connections without a bridge do not show these surfaces.
 
 ### Compatibility
 
@@ -97,7 +104,7 @@ After a failure or cancellation, keep both `.part` and `.part.resume.json` and m
 
 ## Task detection and controls
 
-Each task takes one row above the composer. Hover over truncated details to read them. Adjust `appearAfterMs` to change the default 10-second delay.
+Each task takes one row above the composer. Hover over truncated details to read them. Select a delay in Display & logs or choose Plugin default to follow `appearAfterMs`.
 
 ### Follow output or skip a wait
 
@@ -162,7 +169,7 @@ Override `config` on this plugin's row in the profile:
 
 | Field | Default | Description |
 |---|---:|---|
-| `appearAfterMs` | 10000 | How long a task must run before it appears above the composer; synced to the browser, so changes apply immediately. |
+| `appearAfterMs` | 10000 | Display delay in milliseconds when following the host. Also used by opt-in ETA prompts and checks. |
 | `maxActiveDownloads` | 0 | Concurrent files per plugin instance. A positive integer enables FIFO queueing. Paused files keep their slots. Queued files can be stopped. |
 | `downloadLimitKiBps` | 0 | Positive integer write rate per file in KiB/s shared by all ranges. Zero disables pacing. Network buffering can cause short bursts. |
 | `windowsTaskbar` | false | Windows desktop only. Aggregate active downloads by byte count, showing indeterminate progress for unknown sizes. The first download starts the bundled PowerShell helper for the Harness main window. It takes numeric samples only, prefers PowerShell 7 and skips progress if blocked by policy. |
